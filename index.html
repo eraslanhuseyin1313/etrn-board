@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ETRN Recruit Board</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="claude:search" content="A recruitment scouting board for Call of Dragons players collected from DragonStats kingdom dashboards. Filter, sort and score every scanned player by power, merits, kills, deaths, heals and recent activity, then build a shortlist. Crimson and ink war-ledger styling with a power-versus-merits scatter chart and a large sortable table.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a war-council scouting ledger — terse, numeric, decisive.
+   IDEA: the recruiting officer's muster roll, every banner in the realm on one sheet.
+   PICTURE: power-vs-merits field map, each dot a commander, hot dots are the targets.
+   COLOUR+TYPE: white / ink / crimson #a3162b dominant, steel teal #0f7c86 accent; Cinzel titles, Inter body.
+   LAYOUT: crimson masthead band, map + filters, then the full roll as a sortable table. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121014);--ink:light-dark(#17141a,#efe9ea);--mut:light-dark(#6c6470,#a59ba3);--line:light-dark(#e6e0e3,#2c262d);--crim:light-dark(#a3162b,#d8384f);--crimbg:light-dark(#a3162b,#5c0d19);--teal:light-dark(#0f7c86,#3fb7c1);--soft:light-dark(#f7f3f4,#1b171c);--hi:light-dark(#fff4d6,#3a2f10)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,14px)}
+h1,h2{font-family:Cinzel,Georgia,serif;line-height:1.05;margin:0;text-wrap:balance}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+[hidden]{display:none!important}
+.gate{min-height:100vh;display:grid;place-items:center;background:var(--crimbg);padding:20px}
+.gbox{background:var(--bg);color:var(--ink);border-radius:14px;padding:28px;width:min(420px,100%);box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.gbox h1{font-size:34px;color:var(--crim)}
+.gbox form{display:grid;gap:12px;margin-top:16px}
+.gbox label{display:grid;gap:4px;font-size:13px;color:var(--mut)}
+.gbox input{height:46px;border:1px solid var(--line);border-radius:8px;padding:0 12px;background:var(--bg)}
+.gbox .row{display:flex;gap:8px;flex-wrap:wrap}
+.gerr{min-height:20px;font-size:14px;color:var(--crim);margin:12px 0 0}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;z-index:20;display:none}
+.empty{border:2px dashed var(--line);border-radius:12px;padding:24px;font-size:17px}
+</style>
+<div id="gate" class="gate" hidden><div class="gbox">
+  <h1>ETRN Recruit Board</h1>
+  <p id="gmsg" style="margin:6px 0 0">Takım girişi</p>
+  <form id="gform">
+    <label>E-posta<input id="gem" type="email" required autocomplete="email"></label>
+    <label>Şifre (en az 6 karakter)<input id="gpw" type="password" required minlength="6" autocomplete="current-password"></label>
+    <div class="row"><button class="btn on" type="submit">Giriş yap</button><button class="btn" id="gup" type="button">İlk kez geliyorum: kayıt ol</button></div>
+  </form>
+  <p class="gerr" id="gerr"></p>
+  <button class="btn" id="gout" type="button" hidden>Çıkış yap</button>
+</div></div>
+<div id="loading" class="gate" hidden><div class="gbox"><h1>ETRN Recruit Board</h1><p id="lmsg">Veriler yükleniyor…</p></div></div>
+<div class="toast" id="toast"></div>
+<div id="app" hidden>
+<style>
+.mast{background:var(--crimbg);color:#fff}
+.mast h1{font-size:clamp(30px,5vw,50px)}
+.mast p{margin:8px 0 0;max-width:70ch;opacity:.9}
+.kpis{display:flex;flex-wrap:wrap;gap:10px 34px;margin-top:20px}
+.kpi b{display:block;font-size:clamp(22px,3vw,30px);font-weight:700;font-variant-numeric:tabular-nums}
+.kpi span{font-size:13px;opacity:.85}
+</style>
+<header class="mast band">
+  <h1 id="ttl">Recruit Board</h1>
+  <p id="sub">Every player from your DragonStats kingdom list, scored for recruiting. Data loads below.</p>
+  <div class="kpis" id="kpis"></div>
+</header>
+
+<style>
+.top{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:900px){.top{grid-template-columns:minmax(0,1fr)}}
+.fig{position:relative;height:clamp(300px,42vw,440px);border:1px solid var(--line);border-radius:10px;background:var(--soft)}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
+.figcap{font-size:13px;color:var(--mut);margin:8px 2px 0}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:6px 9px;border-radius:6px;display:none;white-space:nowrap;z-index:2}
+.flt{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.flt label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut)}
+.flt input,.flt select{height:44px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--bg)}
+.flt .w{grid-column:1/-1}
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.btn{min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--bg);cursor:pointer;font-size:14px;font-weight:600}
+.btn:hover{border-color:var(--crim)}
+.btn.on{background:var(--crim);border-color:var(--crim);color:#fff}
+.chk{flex-direction:row!important;align-items:center;gap:8px!important;color:var(--ink)!important;font-size:15px!important;min-height:44px}
+.chk input{width:20px;height:20px}
+</style>
+<section class="band top">
+  <div>
+    <h2 style="font-size:clamp(22px,2.6vw,30px);margin-bottom:12px">Field map: power against merits</h2>
+    <div class="fig" id="fig"><canvas id="cv"></canvas><div class="tip" id="tip"></div></div>
+    <p class="figcap">Each dot is a player that passes your filters (log scales). Redder dots score higher. Click a dot to open the player.</p>
+  </div>
+  <div>
+    <div class="presets" id="presets">
+      <button class="btn on" data-p="enemy">Top enemy merits</button>
+      <button class="btn" data-p="score">Best recruits</button>
+      <button class="btn" data-p="fighters">Fighters</button>
+      <button class="btn" data-p="whales">Biggest power</button>
+      <button class="btn" data-p="rising">Rising today</button>
+      <button class="btn" data-p="reset">Clear filters</button>
+    </div>
+    <div class="flt">
+      <label class="w">Search name, player ID or alliance<input id="q" type="search" placeholder="e.g. Topgun, 59635, [CHUB]"></label>
+      <label>Kingdom<select id="fk"><option value="">All kingdoms</option></select></label>
+      <label>Faction<select id="ff"><option value="">All factions</option><option value="1">League of Order</option><option value="2">Wilderburg</option><option value="3">Springwardens</option></select></label>
+      <label>Min power (M)<input id="fp" type="number" min="0" step="5" placeholder="0"></label>
+      <label>Max power (M)<input id="fpx" type="number" min="0" step="5" placeholder="any"></label>
+      <label>Min merits (M)<input id="fm" type="number" min="0" step="1" placeholder="0"></label>
+      <label>Min kills (M)<input id="fkl" type="number" min="0" step="10" placeholder="0"></label>
+      <label>Last login within<select id="fa"><option value="">Any time</option><option value="1">1 day</option><option value="3">3 days</option><option value="7">7 days</option><option value="30">30 days</option></select></label>
+      <label>Troop tier<select id="ft"><option value="">All tiers</option><option value="5">T5 only</option><option value="4">T4 only</option><option value="low">T3 or lower</option></select></label>
+      <label>Ignored players<select id="fi"><option value="">Hide ignored</option><option value="all">Show all</option><option value="only">Ignored only</option></select></label>
+      <label>Min power ratio (%)<input id="fr" type="number" min="0" max="100" step="5" placeholder="0"></label>
+      <label>Max power ratio (%)<input id="frx" type="number" min="0" max="100" step="5" placeholder="100"></label>
+      <label class="chk"><input id="fs" type="checkbox"> Shortlist only</label>
+      <label class="chk"><input id="fn" type="checkbox"> With notes only</label>
+      <label class="w">Status<select id="fst"><option value="">All statuses</option><option value="none">No status</option><option value="any">Any status</option></select></label>
+    </div>
+  </div>
+</section>
+
+<style>
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px}
+.bar .cnt{font-weight:600}
+.bar .acts{display:flex;flex-wrap:wrap;gap:8px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px}
+th,td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{position:sticky;top:0;background:var(--bg);font-size:12.5px;color:var(--mut);font-weight:600;cursor:pointer;user-select:none;z-index:1}
+th.l,td.l{text-align:left}
+th.s{color:var(--crim)}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:var(--soft)}
+td.nm b{display:block;max-width:220px;overflow:hidden;text-overflow:ellipsis}
+td.nm small{color:var(--mut)}
+.d{display:block;font-size:12px}.up{color:var(--teal)}.dn{color:var(--crim)}
+.sc{display:inline-block;min-width:38px;padding:2px 6px;border-radius:6px;color:#fff;font-weight:700;text-align:center}
+.star{background:none;border:0;font-size:20px;cursor:pointer;color:var(--mut);width:36px;height:36px}
+.star.on{color:#d89a00}
+.ign{background:none;border:0;font-size:17px;cursor:pointer;color:var(--mut);width:34px;height:36px}
+.ign.on{color:var(--crim)}
+tr.ignored td{opacity:.45}
+td.nt{max-width:200px;overflow:hidden;text-overflow:ellipsis;color:var(--mut);font-size:13px}
+.pn textarea{width:100%;min-height:110px;border:1px solid var(--line);border-radius:8px;padding:10px;font:16px/1.45 Inter,sans-serif;background:var(--bg);color:var(--ink);resize:vertical}
+.cid{border:1px solid var(--line);background:var(--bg);border-radius:6px;font-size:12px;padding:2px 6px;margin-inline-start:6px;cursor:pointer;color:var(--ink);min-height:26px}
+.cid:hover{border-color:var(--teal)}.cid.ok{background:var(--teal);color:#fff;border-color:var(--teal)}
+.stsel{height:34px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-size:14px;padding:0 4px;max-width:150px}
+.stsel.s1{border-color:#7a7a7a}.stsel.s2{border-color:#1d6fd8;color:#1d6fd8}.stsel.s3{border-color:#c98a00;color:#b07800}.stsel.s4{border-color:var(--crim);color:var(--crim)}.stsel.s5{border-color:var(--teal);color:var(--teal);font-weight:600}
+.nsv{font-size:12.5px;color:var(--mut);min-height:18px}
+.pg{display:flex;gap:8px;align-items:center;justify-content:center;margin-top:14px}
+.tw{max-height:78vh;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.note{font-size:13px;color:var(--mut);max-width:90ch}
+</style>
+<section class="band" style="padding-top:0">
+  <div class="bar">
+    <span class="cnt" id="cnt"></span>
+    <div class="acts">
+      <button class="btn" id="csv">Download CSV of filtered</button>
+      <button class="btn" id="cpy">Copy shortlist</button>
+      <button class="btn" id="cids">Copy filtered IDs</button>
+      <button class="btn" id="bak">Back up lists and notes</button>
+      <label class="btn" style="display:inline-flex;align-items:center">Restore backup<input id="imp" type="file" accept=".json" hidden></label>
+    </div>
+  </div>
+  <div class="tw"><table><thead id="th"></thead><tbody id="tb"></tbody></table></div>
+  <div class="pg"><button class="btn" id="prev">Previous</button><span id="pgi"></span><button class="btn" id="next">Next</button></div>
+  <p class="note" id="how"><b>Recruit score (0–100):</b> percentile blend across all scanned players: total merits 30%, units killed 25%, power 20%, KvK merit/power ratio (enemy merits ÷ power) 15%, enemy merits 10%; then multiplied by activity (last login ≤3 days ×1, ≤7 days ×0.85, ≤30 days ×0.6, older ×0.3). <b>Power ratio</b> is current power as a % of the player's peak power; a low ratio means they have lost a lot. The table is sorted by enemy merits to start. Ignored players are hidden unless you switch the Ignored filter. Statuses, shortlist, ignore list and notes are shared with your whole team and update live. Back up saves a copy to a file; Restore loads one (for example the backup from your old offline file). Deltas (small coloured numbers) compare each kingdom's latest scan with its previous one, usually a day apart. Total merits stop at the game's 500M cap, which is why a row of top players sits flat on the map. DragonStats scans cover at most a kingdom's top 600 players by power. Data collected from DragonStats.com dashboards.</p>
+</section>
+
+<section class="band" id="nodata" hidden><div class="empty"><b>Henüz veri yok.</b> GitHub'da ilk taramayı başlat (Actions → Nightly scrape → Run workflow). Yaklaşık 20 dakika sonra bu sayfayı yenile.</div></section>
+<style>
+.tgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+@media(max-width:800px){.tgrid{grid-template-columns:minmax(0,1fr)}}
+.tgrid h3{margin:0 0 10px;font-size:17px}
+.lst{list-style:none;padding:0;margin:0 0 12px;display:flex;flex-wrap:wrap;gap:6px}
+.lst li{display:flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:999px;padding:2px 4px 2px 12px;font-size:14px}
+.lst li button{border:0;background:none;color:var(--mut);cursor:pointer;width:30px;height:30px;font-size:16px}
+.lst li button:hover{color:var(--crim)}
+.tf{display:flex;flex-wrap:wrap;gap:8px}
+.tf input{height:44px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--bg);flex:1 1 160px}
+</style>
+<section class="band" id="team" style="border-top:1px solid var(--line)">
+  <h2 style="font-size:clamp(22px,2.6vw,30px);margin-bottom:16px">Takım ve krallıklar</h2>
+  <div class="tgrid">
+    <div>
+      <h3>Takım üyeleri (<span id="mcount">0</span>)</h3>
+      <ul class="lst" id="mlist"></ul>
+      <form class="tf" id="madd"><input id="mem" type="email" placeholder="arkadas@mail.com" required><button class="btn" type="submit">Üye ekle</button></form>
+      <p class="note">Eklediğin kişi siteyi açıp aynı e-postayla "İlk kez geliyorum: kayıt ol" der ve kendi şifresini seçer.</p>
+    </div>
+    <div>
+      <h3>Takip edilen krallıklar (<span id="kcount">0</span>)</h3>
+      <ul class="lst" id="klist"></ul>
+      <form class="tf" id="kadd"><input id="kno" type="number" min="1" placeholder="Krallık no" required style="flex:0 1 120px"><input id="kurl" placeholder="DragonStats dashboard linki" required><button class="btn" type="submit">Krallık ekle</button></form>
+      <p class="note">Yeni eklenen krallık bir sonraki gece taramasında (21:00) gelir.</p>
+    </div>
+  </div>
+  <p class="note" id="runinfo" style="margin-top:18px"></p>
+  <p class="note">Giriş yapan: <b id="meis"></b> <button class="btn" id="logout" style="margin-inline-start:8px">Çıkış yap</button></p>
+</section>
+
+<style>
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:9;align-items:flex-start;justify-content:flex-end}
+.ov.open{display:flex}
+.pn{background:var(--bg);width:min(560px,100%);height:100%;overflow:auto;padding:22px;box-shadow:-10px 0 30px rgba(0,0,0,.25)}
+.pn h3{font-family:Cinzel,Georgia,serif;font-size:26px;margin:0 0 4px;overflow-wrap:anywhere}
+.pn .meta{color:var(--mut);margin-bottom:14px}
+.gr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 16px}
+.gr div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:6px 0;font-size:14px}
+.gr span{color:var(--mut)}
+.gr b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.pn h4{margin:18px 0 6px;font-size:14px;color:var(--crim)}
+@media(max-width:600px){.gr{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="ov" id="ov"><div class="pn" id="pn" role="dialog" aria-modal="true"></div></div>
+
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.50.0/dist/umd/supabase.js"></script>
+<script>
+{
+const SUPABASE_URL='https://zmompcakdulzybrslxfp.supabase.co', SUPABASE_KEY='sb_publishable_mgZkjfA4w9ZKuT4guxXWxQ_e0yngdqG';
+const FIELDS=['k','id','n','a','f','p','tp','m','km','em','wm','mi','mc','ma','mm','mo','abm','kill','dead','heal','t4d','t5d','t4h','t5h','t4hu','t5hu','vic','fail','atk','sct','cl','tier','kj','kw','lart','alh','gems','streak','help','gath','trd','arena','sbr','yj','yw','cs','ll','dp','dm','dk','dh','dd'];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let tt;const toast=m=>{const e=$('toast');e.textContent=m;e.style.display='block';clearTimeout(tt);tt=setTimeout(()=>e.style.display='none',2600)};
+const show=id=>{['gate','loading','app'].forEach(x=>$(x).hidden=x!==id)};
+if(SUPABASE_URL.startsWith('__')){show('gate');$('gform').hidden=true;$('gmsg').textContent='Site ayarları eksik: Supabase adresi ve anahtarı bu dosyaya eklenmemiş.';}
+else{
+const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+let me='';
+const gerr=m=>{$('gerr').textContent=m||''};
+const trErr=e=>{const m=(e&&e.message)||String(e);if(/Invalid login/i.test(m))return'E-posta veya şifre yanlış. İlk kez geliyorsan "kayıt ol" butonuna bas.';if(/already registered/i.test(m))return'Bu e-posta zaten kayıtlı. "Giriş yap" butonunu kullan.';if(/not confirmed/i.test(m))return'E-posta onayı açık. Supabase\'de "Confirm email" ayarı kapatılmalı (kurulum adımlarına bak).';if(/rate limit/i.test(m))return'Çok fazla deneme oldu. Biraz bekleyip tekrar dene.';if(/Password should/i.test(m))return'Şifre en az 6 karakter olmalı.';return m};
+$('gform').addEventListener('submit',async e=>{e.preventDefault();gerr('Giriş yapılıyor…');const {data,error}=await sb.auth.signInWithPassword({email:$('gem').value.trim(),password:$('gpw').value});if(error)return gerr(trErr(error));enter(data.session)});
+$('gup').addEventListener('click',async()=>{const em=$('gem').value.trim(),pw=$('gpw').value;if(!em||pw.length<6)return gerr('Önce e-postanı ve en az 6 karakterlik bir şifre yaz.');gerr('Kayıt yapılıyor…');const {data,error}=await sb.auth.signUp({email:em,password:pw});if(error)return gerr(trErr(error));if(!data.session)return gerr('Kayıt alındı ama e-posta onayı bekleniyor. Supabase\'de "Confirm email" ayarı kapatılmalı (kurulum adımlarına bak).');enter(data.session)});
+const out=async()=>{await sb.auth.signOut();location.reload()};
+$('gout').onclick=out;$('logout').onclick=out;
+
+async function all(q){let out=[],i=0;for(;;){const {data,error}=await q().range(i,i+999);if(error)throw error;out=out.concat(data);if(data.length<1000)return out;i+=1000}}
+const SAVED={},META={};const api={SL:new Set(),IG:new Set(),NT:{},ST:{},meta:k=>META[k],refresh:()=>{}};
+const take=r=>{const k=r.pkey;SAVED[k]={shortlist:!!r.shortlist,ignored:!!r.ignored,status:r.status||'',note:r.note||''};META[k]={by:r.updated_by,at:r.updated_at};
+  r.shortlist?api.SL.add(k):api.SL.delete(k);r.ignored?api.IG.add(k):api.IG.delete(k);if(r.note)api.NT[k]=r.note;else delete api.NT[k];if(r.status)api.ST[k]=r.status;else delete api.ST[k]};
+let st;api.sync=()=>{clearTimeout(st);st=setTimeout(syncNow,350)};
+async function syncNow(){const keys=new Set([...api.SL,...api.IG,...Object.keys(api.NT),...Object.keys(api.ST),...Object.keys(SAVED)]);const up=[];const now=new Date().toISOString();
+  for(const k of keys){const c={shortlist:api.SL.has(k),ignored:api.IG.has(k),status:api.ST[k]||'',note:api.NT[k]||''};const s=SAVED[k]||{shortlist:false,ignored:false,status:'',note:''};
+    if(c.shortlist!==s.shortlist||c.ignored!==s.ignored||c.status!==s.status||c.note!==s.note)up.push({pkey:k,...c,updated_by:me,updated_at:now})}
+  if(!up.length)return;
+  for(let i=0;i<up.length;i+=500){const ch=up.slice(i,i+500);const {error}=await sb.from('player_marks').upsert(ch);if(error){toast('Kaydedilemedi: '+error.message);return}ch.forEach(take)}
+  toast(up.length===1?'Kaydedildi':up.length+' değişiklik kaydedildi')}
+let lastTs='1970-01-01T00:00:00Z';
+const remote=r=>{if(!r||!r.pkey)return;if(r.updated_at>lastTs)lastTs=r.updated_at;const s=SAVED[r.pkey];take(r);if(r.updated_by!==me)api.refresh()};
+async function poll(){try{const {data}=await sb.from('player_marks').select('*').gt('updated_at',lastTs).limit(1000);(data||[]).forEach(remote)}catch(e){}}
+
+let KDS=[];
+async function teamPanel(){
+  const [m,k,r]=await Promise.all([sb.from('members').select('email').order('email'),sb.from('kingdoms').select('kingdom,dashboard_id').order('kingdom'),sb.from('scrape_runs').select('*').order('id',{ascending:false}).limit(1)]);
+  const ms=m.data||[];KDS=k.data||[];
+  $('mcount').textContent=ms.length;$('kcount').textContent=KDS.length;$('meis').textContent=me;
+  $('mlist').innerHTML=ms.map(x=>`<li>${esc(x.email)}${x.email===me?'':`<button data-rm="${esc(x.email)}" title="Takımdan çıkar" aria-label="Takımdan çıkar">✕</button>`}</li>`).join('');
+  $('klist').innerHTML=KDS.map(x=>`<li><a href="https://dragonstats.com/dashboard/${esc(x.dashboard_id)}#players" target="_blank" rel="noopener">#${esc(x.kingdom)}</a><button data-rk="${esc(x.kingdom)}" title="Listeden çıkar" aria-label="Listeden çıkar">✕</button></li>`).join('');
+  const run=(r.data||[])[0];$('runinfo').textContent=run?`Son otomatik tarama: ${new Date(run.finished_at).toLocaleString()} · ${run.ok} krallık kaydedildi${run.failed?' · başarısız: '+run.failed:''}.`:'Henüz otomatik tarama çalışmadı.';
+}
+$('mlist').addEventListener('click',async e=>{const b=e.target.closest('[data-rm]');if(!b)return;const {error}=await sb.from('members').delete().eq('email',b.dataset.rm);if(error)return toast('Olmadı: '+error.message);toast('Üye çıkarıldı');teamPanel()});
+$('klist').addEventListener('click',async e=>{const b=e.target.closest('[data-rk]');if(!b)return;const {error}=await sb.from('kingdoms').delete().eq('kingdom',+b.dataset.rk);if(error)return toast('Olmadı: '+error.message);toast('Krallık listeden çıkarıldı');teamPanel()});
+$('madd').addEventListener('submit',async e=>{e.preventDefault();const em=$('mem').value.trim().toLowerCase();const {error}=await sb.from('members').upsert({email:em,added_by:me});if(error)return toast('Olmadı: '+error.message);$('mem').value='';toast(em+' takıma eklendi');teamPanel()});
+$('kadd').addEventListener('submit',async e=>{e.preventDefault();const m=$('kurl').value.match(/dashboard\/([a-z0-9]+)/i);if(!m)return toast('Link şöyle olmalı: https://dragonstats.com/dashboard/...');const {error}=await sb.from('kingdoms').upsert({kingdom:+$('kno').value,dashboard_id:m[1]});if(error)return toast('Olmadı: '+error.message);$('kno').value='';$('kurl').value='';toast('Krallık eklendi, bu gece taranacak');teamPanel()});
+
+let entered=false;
+async function enter(session){
+  if(entered||!session)return;entered=true;me=(session.user.email||'').toLowerCase();
+  show('loading');$('lmsg').textContent='Takım kontrol ediliyor…';
+  const {data:ok,error}=await sb.rpc('claim_first_member');
+  if(error||!ok){entered=false;show('gate');$('gform').hidden=true;$('gout').hidden=false;$('gmsg').textContent='';gerr(error?trErr(error):`${me} henüz takımda değil. Takımdan birinin seni sitenin altındaki "Takım üyeleri" kısmına eklemesini iste, sonra tekrar giriş yap.`);return}
+  try{
+    await teamPanel();
+    const scans=[];const kset=new Set(KDS.map(x=>x.kingdom));
+    for(let i=0;;i+=10){$('lmsg').textContent=`Oyuncu verileri yükleniyor… ${scans.length} / ${KDS.length} krallık`;
+      const {data,error}=await sb.from('kingdom_scans').select('kingdom,dashboard_id,scanned_at,n,rows').order('kingdom').range(i,i+9);if(error)throw error;scans.push(...data);if(data.length<10)break}
+    $('lmsg').textContent='Notlar ve durumlar yükleniyor…';
+    (await all(()=>sb.from('player_marks').select('*').order('pkey'))).forEach(r=>{take(r);if(r.updated_at>lastTs)lastTs=r.updated_at});
+    const use=scans.filter(s=>kset.has(s.kingdom)&&s.rows&&s.rows.length);
+    show('app');
+    if(!use.length){$('nodata').hidden=false;document.querySelectorAll('#app>section.top,#app>section.band:not(#team):not(#nodata)').forEach(s=>s.hidden=true);return}
+    const D={fields:FIELDS,rows:[],kd:{},ref:0};
+    for(const s of use){D.rows.push(...s.rows);D.kd[s.kingdom]={at:s.scanned_at,n:s.n,cid:s.dashboard_id};D.ref=Math.max(D.ref,Date.parse(s.scanned_at))}
+    startBoard(D,api);
+    try{sb.channel('marks').on('postgres_changes',{event:'*',schema:'public',table:'player_marks'},p=>remote(p.new)).subscribe()}catch(e){}
+    setInterval(poll,60000);
+  }catch(e){show('gate');$('gform').hidden=true;$('gout').hidden=false;gerr('Veriler yüklenemedi: '+((e&&e.message)||e))}
+}
+const boot=async()=>{const {data}=await sb.auth.getSession();if(data.session)enter(data.session);else show('gate')};
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
+}
+}
+</script>
+<script>
+function startBoard(D,api){
+const F=D.fields, IX={}; F.forEach((f,i)=>IX[f]=i);
+const FAC={1:'League of Order',2:'Wilderburg',3:'Springwardens'};
+const P=D.rows.map(r=>{const o={};F.forEach((f,i)=>o[f]=r[i]);return o});
+const REF=D.ref;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>{if(n==null||isNaN(n))return'–';const a=Math.abs(n);return a>=1e12?(n/1e12).toFixed(2)+'T':a>=1e9?(n/1e9).toFixed(2)+'B':a>=1e6?(n/1e6).toFixed(1)+'M':a>=1e3?(n/1e3).toFixed(1)+'K':String(Math.round(n))};
+const dlt=n=>n==null||n===0?'':`<span class="d ${n>0?'up':'dn'}">${n>0?'+':''}${fmt(n)}</span>`;
+const days=ll=>ll?(REF-ll)/864e5:999;
+// derived
+P.forEach(p=>{p.kd=p.dead>0?p.kill/p.dead:null;p.mp=p.p>0?(p.em||0)/p.p*100:0;p.pr=p.tp>0?Math.min(100,p.p/p.tp*100):null;p.ago=days(p.ll)});
+function pct(key){const v=P.map(p=>p[key]||0).slice().sort((a,b)=>a-b),n=v.length;return x=>{let lo=0,hi=n;while(lo<hi){const m=(lo+hi)>>1;if(v[m]<(x||0))lo=m+1;else hi=m}return lo/n}}
+const pm=pct('m'),pk=pct('kill'),pp=pct('p'),pr=pct('mp'),pe=pct('em');
+P.forEach(p=>{const a=p.ago<=3?1:p.ago<=7?.85:p.ago<=30?.6:.3;p.sc=Math.round(100*a*(.3*pm(p.m)+.25*pk(p.kill)+.2*pp(p.p)+.15*pr(p.mp)+.1*pe(p.em)))});
+const scCol=s=>`hsl(${Math.round(200-200*s/100)} ${40+s/2.5}% ${s>60?42:48}%)`;
+
+// header
+const kds=Object.keys(D.kd).sort((a,b)=>a-b);
+document.getElementById('ttl').textContent=`Recruit Board · ${kds.length} kingdoms`;
+const dates=kds.map(k=>D.kd[k].at).sort();
+document.getElementById('sub').textContent=`${P.length.toLocaleString()} Call of Dragons players from your DragonStats kingdom list, scored for recruiting. Latest scans ${dates[0].slice(0,10)} to ${dates[dates.length-1].slice(0,10)}.`;
+const act3=P.filter(p=>p.ago<=3).length, big=P.filter(p=>p.p>=100e6).length;
+document.getElementById('kpis').innerHTML=[[P.length.toLocaleString(),'players'],[kds.length,'kingdoms'],[act3.toLocaleString(),'logged in last 3 days'],[big.toLocaleString(),'over 100M power'],[fmt(P.reduce((a,p)=>a+(p.m||0),0)),'total merits']].map(([b,s])=>`<div class="kpi"><b>${b}</b><span>${s}</span></div>`).join('');
+const fk=document.getElementById('fk');kds.forEach(k=>{const o=document.createElement('option');o.value=k;o.textContent=`#${k} (${D.kd[k].n} players)`;fk.appendChild(o)});
+
+// shortlist
+const SL=api.SL,IG=api.IG,NT=api.NT;
+const saveSL=api.sync,saveIG=api.sync,saveNT=api.sync;
+const noteOf=p=>NT[p.k+':'+p.id]||'';
+const STS=[['','—'],['todo','Yazılacak'],['sent','Mesaj atıldı'],['talk','Görüşülüyor'],['no','Reddedildi'],['done','Tamamlandı']];
+const STN=Object.fromEntries(STS);const STC={todo:'s1',sent:'s2',talk:'s3',no:'s4',done:'s5'};
+const ST=api.ST;
+const saveST=api.sync;
+const stOf=p=>ST[p.k+':'+p.id]||'';
+const stSel=(k,v,id)=>`<select class="stsel ${STC[v]||''}" ${id?`id="${id}"`:''} data-st="${esc(k)}" aria-label="Status">${STS.map(([a,b])=>`<option value="${a}"${a===v?' selected':''}>${b}</option>`).join('')}</select>`;
+async function copyTxt(t,btn,label){let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch(e){try{const x=document.createElement('textarea');x.value=t;document.body.appendChild(x);x.select();ok=document.execCommand('copy');x.remove()}catch(_){}}if(btn){btn.textContent=ok?'Copied':'Copy failed';btn.classList.toggle('ok',ok);setTimeout(()=>{btn.textContent=label;btn.classList.remove('ok')},1200)}return ok}
+const key=p=>p.k+':'+p.id;
+
+// columns
+const C=[
+ {k:'star',l:'★',nosort:1,r:p=>`<button class="star ${SL.has(key(p))?'on':''}" data-s="${esc(key(p))}" aria-label="Shortlist" title="Shortlist">★</button>`},
+ {k:'ign',l:'⊘',nosort:1,r:p=>`<button class="ign ${IG.has(key(p))?'on':''}" data-g="${esc(key(p))}" aria-label="Ignore" title="${IG.has(key(p))?'Unignore':'Ignore'}">⊘</button>`},
+ {k:'sc',l:'Score',r:p=>`<span class="sc" style="background:${scCol(p.sc)}">${p.sc}</span>`},
+ {k:'n',l:'Player',c:'l nm',r:p=>`<b>${esc(p.n)}</b><small>ID ${esc(p.id)}<button class="cid" data-id="${esc(p.id)}" title="Copy ID">Copy ID</button> · ${esc(FAC[p.f]||'')}</small>`},
+ {k:'st',l:'Status',c:'l',r:p=>stSel(key(p),stOf(p))},
+ {k:'k',l:'Kingdom',r:p=>'#'+esc(p.k)},
+ {k:'a',l:'Alliance',c:'l',r:p=>esc(p.a||'–')},
+ {k:'p',l:'Power',r:p=>fmt(p.p)+dlt(p.dp)},
+ {k:'tp',l:'Peak power',r:p=>fmt(p.tp)},
+ {k:'pr',l:'Power ratio',r:p=>p.pr==null?'–':p.pr.toFixed(1)+'%'},
+ {k:'m',l:'Merits',r:p=>fmt(p.m)+dlt(p.dm)},
+ {k:'mp',l:'Merit/Power (KvK)',r:p=>p.mp.toFixed(1)+'%'},
+ {k:'em',l:'Enemy merits',r:p=>fmt(p.em)},
+ {k:'kill',l:'Units killed',r:p=>fmt(p.kill)+dlt(p.dk)},
+ {k:'dead',l:'Units dead',r:p=>fmt(p.dead)+dlt(p.dd)},
+ {k:'kd',l:'K/D',r:p=>p.kd==null?'–':p.kd.toFixed(1)},
+ {k:'heal',l:'Healed',r:p=>fmt(p.heal)+dlt(p.dh)},
+ {k:'tier',l:'Tier',r:p=>p.tier?'T'+p.tier:'–'},
+ {k:'t5d',l:'T5 dead',r:p=>fmt(p.t5d)},
+ {k:'t4hu',l:'T4 sev',r:p=>fmt(p.t4hu)},
+ {k:'t5hu',l:'T5 sev',r:p=>fmt(p.t5hu)},
+ {k:'cl',l:'Castle',r:p=>p.cl??'–'},
+ {k:'kj',l:'KvKs (won)',r:p=>`${p.kj??'–'} (${p.kw??'–'})`},
+ {k:'ago',l:'Last login',r:p=>p.ago>=999?'–':p.ago<1?'today':Math.floor(p.ago)+'d ago'},
+ {k:'note',l:'Note',c:'l nt',r:p=>esc(noteOf(p).slice(0,60))},
+];
+let sortK='em',sortD=-1,page=0,PS=100,rows=[];
+const th=document.getElementById('th');
+const drawHead=()=>{th.innerHTML='<tr>'+C.map(c=>`<th class="${(c.c||'').includes('l')?'l':''} ${c.k===sortK?'s':''}" data-k="${c.k}">${c.l}${c.k===sortK?(sortD<0?' ↓':' ↑'):''}</th>`).join('')+'</tr>'};
+th.addEventListener('click',e=>{const t=e.target.closest('th');if(!t)return;const c=C.find(c=>c.k===t.dataset.k);if(!c||c.nosort)return;if(sortK===c.k)sortD=-sortD;else{sortK=c.k;sortD=(c.k==='n'||c.k==='a'||c.k==='ago'||c.k==='k'||c.k==='pr')?1:-1}page=0;apply()});
+
+const $=id=>document.getElementById(id);
+const num=id=>{const v=parseFloat($(id).value);return isNaN(v)?null:v};
+function apply(){
+  const q=$('q').value.trim().toLowerCase(),k=$('fk').value,f=$('ff').value,mp=num('fp'),mx=num('fpx'),mm=num('fm'),mk=num('fkl'),ad=num('fa'),rn=num('fr'),rx=num('frx'),tr=$('ft').value,fsv=$('fst').value,so=$('fs').checked,wn=$('fn').checked,ig=$('fi').value;
+  P.forEach(p=>{p.note=noteOf(p);p.st=stOf(p)});
+  rows=P.filter(p=>(!k||p.k==k)&&(!f||p.f==f)&&(mp==null||p.p>=mp*1e6)&&(mx==null||p.p<=mx*1e6)&&(mm==null||p.m>=mm*1e6)&&(mk==null||p.kill>=mk*1e6)&&(ad==null||p.ago<=ad)&&(rn==null||(p.pr??0)>=rn)&&(rx==null||(p.pr??0)<=rx)&&(!tr||(tr==='low'?(p.tier||0)<=3:p.tier==tr))&&(!so||SL.has(key(p)))&&(!wn||p.note)&&(!fsv||(fsv==='none'?!p.st:fsv==='any'?!!p.st:p.st===fsv))&&(ig==='all'||(ig==='only'?IG.has(key(p)):!IG.has(key(p))))&&(!q||String(p.n).toLowerCase().includes(q)||String(p.id)===q||String(p.a||'').toLowerCase().includes(q)||p.note.toLowerCase().includes(q)));
+  rows.sort((a,b)=>{let x=a[sortK],y=b[sortK];if(typeof x==='string'||typeof y==='string')return sortD*String(x??'').localeCompare(String(y??''));x=x??-Infinity;y=y??-Infinity;if(sortK==='k'){x=+x;y=+y}return sortD*(x-y)});
+  drawHead();render();drawMap();
+}
+const cntTxt=()=>{$('cnt').textContent=`${rows.length.toLocaleString()} players match · ${SL.size} shortlisted · ${IG.size} ignored · ${Object.keys(NT).length} with notes · ${Object.keys(ST).length} with status`};
+function render(){
+  const pages=Math.max(1,Math.ceil(rows.length/PS));page=Math.min(page,pages-1);
+  cntTxt();
+  $('tb').innerHTML=rows.slice(page*PS,page*PS+PS).map((p,i)=>`<tr data-i="${page*PS+i}"${IG.has(key(p))?' class="ignored"':''}>`+C.map(c=>`<td class="${c.c||''}">${c.r(p)}</td>`).join('')+'</tr>').join('')||`<tr><td class="l" colspan="${C.length}">No players match these filters.</td></tr>`;
+  $('pgi').textContent=`Page ${page+1} of ${pages}`;$('prev').disabled=page===0;$('next').disabled=page>=pages-1;
+}
+$('prev').onclick=()=>{page--;render()};$('next').onclick=()=>{page++;render()};
+$('tb').addEventListener('click',e=>{const s=e.target.closest('.star');if(s){const k=s.dataset.s;SL.has(k)?SL.delete(k):SL.add(k);saveSL();s.classList.toggle('on');cntTxt();return}
+  const ci=e.target.closest('.cid');if(ci){copyTxt(ci.dataset.id,ci,'Copy ID');return}
+  if(e.target.closest('select'))return;
+  const g=e.target.closest('.ign');if(g){const k=g.dataset.g;IG.has(k)?IG.delete(k):IG.add(k);saveIG();apply();return}const tr=e.target.closest('tr[data-i]');if(tr)open(rows[+tr.dataset.i])});
+let tmr;['q','fp','fpx','fm','fkl','fr','frx'].forEach(id=>$(id).addEventListener('input',()=>{clearTimeout(tmr);tmr=setTimeout(()=>{page=0;apply()},200)}));
+$('tb').addEventListener('change',e=>{const s=e.target.closest('.stsel');if(!s)return;const k=s.dataset.st;if(s.value)ST[k]=s.value;else delete ST[k];saveST();s.className='stsel '+(STC[s.value]||'');P.forEach(p=>p.st=stOf(p));cntTxt()});
+['fk','ff','fa','ft','fs','fn','fi','fst'].forEach(id=>$(id).addEventListener('change',()=>{page=0;apply()}));
+
+// presets
+$('presets').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const p=b.dataset.p;
+  ['q','fp','fpx','fm','fkl','fr','frx'].forEach(i=>$(i).value='');$('fa').value='';$('fs').checked=false;$('fn').checked=false;$('fst').value='';
+  if(p==='enemy'){sortK='em';sortD=-1}
+  if(p==='score'){sortK='sc';sortD=-1;$('fa').value='7'}
+  if(p==='fighters'){sortK='kill';sortD=-1;$('fa').value='7';$('fm').value='5'}
+  if(p==='whales'){sortK='p';sortD=-1;$('fa').value='7'}
+  if(p==='rising'){sortK='dp';sortD=-1;$('fa').value='3'}
+  if(p==='reset'){sortK='em';sortD=-1;$('fk').value='';$('ff').value='';$('fi').value='';$('ft').value=''}
+  document.querySelectorAll('#presets .btn').forEach(x=>x.classList.toggle('on',x===b&&p!=='reset'));page=0;apply()});
+
+// detail
+const ALLT=[['Power','p'],['Peak power','tp'],['Power ratio','pr%'],['Total merits','m'],['Units killed','kill'],['Units dead','dead'],['Units healed','heal'],['K/D','kdr'],['Battles won','vic'],['Battles lost','fail'],['City attacks','atk'],['Scouts','sct'],['Abyss merits','abm'],['Castle level','cl'],['Max troop tier','tier'],['KvKs joined','kj'],['KvKs won','kw'],['Legendary artifacts','lart'],['Awakened legendaries','alh'],['Gems spent','gems'],['Login streak (days)','streak'],['Alliance helps','help'],['Resources gathered','gath'],['Trades','trd'],['Arena tier','arena'],['Sunset best rank','sbr'],['Yean joined / won','yj']];
+const KVKT=[['KvK merits','km'],['Enemy merits','em'],['Merit/Power (KvK)','mp%'],['Weekly merits','wm'],['Merits · infantry','mi'],['Merits · cavalry','mc'],['Merits · archers','ma'],['Merits · mages','mm'],['Merits · other','mo'],['T4 dead','t4d'],['T5 dead','t5d'],['T4 healed','t4h'],['T5 healed','t5h'],['T4 severely wounded','t4hu'],['T5 severely wounded','t5hu'],['Map server','cs']];
+const DAYT=[['Power','dp'],['Merits','dm'],['Units killed','dk'],['Units dead','dd'],['Units healed','dh']];
+const ov=$('ov'),pn=$('pn');
+function open(p){const v=k=>{if(k.endsWith('%')){const x=p[k.slice(0,-1)];return x==null?'–':x.toFixed(1)+'%'}if(k==='kdr')return p.kd==null?'–':p.kd.toFixed(1);if(k==='yj')return`${p.yj??'–'} / ${p.yw??'–'}`;const x=p[k];if(x==null)return'–';if(['cl','tier','kj','kw','lart','alh','streak','arena','sbr','cs'].includes(k))return String(x);return (k[0]==='d'&&k.length===2&&x>0?'+':'')+fmt(x)};
+  const sk=key(p);
+  pn.innerHTML=`<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><h3>${esc(p.n)}</h3><div class="meta">ID ${esc(p.id)} · Kingdom #${esc(p.k)} · ${esc(p.a||'No alliance')} · ${esc(FAC[p.f]||'')}<br>Last login ${p.ago>=999?'unknown':p.ago<1?'today':Math.floor(p.ago)<2?'1 day ago':Math.floor(p.ago)+' days ago'} · K/D ${p.kd==null?'–':p.kd.toFixed(1)} · Merit/Power (KvK) ${p.mp.toFixed(1)}% · Power ratio ${p.pr==null?'–':p.pr.toFixed(1)+'%'}</div></div><span class="sc" style="background:${scCol(p.sc)};font-size:22px;padding:6px 10px">${p.sc}</span></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px"><button class="btn ${SL.has(sk)?'on':''}" id="dsl">${SL.has(sk)?'Shortlisted':'Add to shortlist'}</button><button class="btn" id="dcid">Copy ID</button><button class="btn ${IG.has(sk)?'on':''}" id="dig">${IG.has(sk)?'Ignored':'Ignore'}</button><a class="btn" style="display:inline-flex;align-items:center;text-decoration:none" href="https://dragonstats.com/dashboard/${esc(D.kd[p.k].cid)}#players" target="_blank" rel="noopener">Kingdom on DragonStats</a><button class="btn" id="dcl">Close</button></div>
+  <h4>Status</h4>${stSel(sk,ST[sk]||'','dst')}${api.meta(sk)&&api.meta(sk).by?`<div class="nsv">Son değiştiren: ${esc(api.meta(sk).by)} · ${esc(new Date(api.meta(sk).at).toLocaleString())}</div>`:''}<h4>Your notes</h4><textarea id="dnt" placeholder="e.g. contacted in game, wants to move after KvK, asks for R4">${esc(NT[sk]||'')}</textarea><div class="nsv" id="dns"></div>
+  ${[['Current KvK',KVKT],['All time',ALLT],['Change since previous scan',DAYT]].map(([h,L])=>`<h4>${h}</h4><div class="gr">${L.map(([l,k])=>`<div><span>${l}</span><b>${esc(v(k))}</b></div>`).join('')}</div>`).join('')}`;
+  ov.classList.add('open');$('dcl').focus();
+  $('dcl').onclick=closeP;
+  $('dsl').onclick=e=>{SL.has(sk)?SL.delete(sk):SL.add(sk);saveSL();e.target.classList.toggle('on');e.target.textContent=SL.has(sk)?'Shortlisted':'Add to shortlist';render()};
+  $('dig').onclick=e=>{IG.has(sk)?IG.delete(sk):IG.add(sk);saveIG();e.target.classList.toggle('on');e.target.textContent=IG.has(sk)?'Ignored':'Ignore';dirty=true};
+  $('dcid').onclick=e=>copyTxt(String(p.id),e.target,'Copy ID');
+  $('dst').onchange=e=>{const s=e.target;if(s.value)ST[sk]=s.value;else delete ST[sk];saveST();s.className='stsel '+(STC[s.value]||'');dirty=true};
+  let nt;$('dnt').addEventListener('input',e=>{clearTimeout(nt);const v=e.target.value;nt=setTimeout(()=>{if(v.trim())NT[sk]=v;else delete NT[sk];saveNT();$('dns').textContent='Saved '+new Date().toLocaleTimeString();dirty=true},400)});}
+let dirty=false;const closeP=()=>{ov.classList.remove('open');if(dirty){dirty=false;apply()}else render()};
+ov.addEventListener('click',e=>{if(e.target===ov)closeP()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ov.classList.contains('open'))closeP()});
+
+// export
+const CSVF=['sc','n','id','k','a','f','p','tp','pr','dp','m','dm','km','em','mp','kill','dk','dead','heal','kd','t4d','t5d','t4h','t5h','t4hu','t5hu','cl','tier','kj','kw','ago','gems','lart','status','note'];
+const toCSV=list=>[CSVF.join(',')].concat(list.map(p=>CSVF.map(k=>{let x=k==='f'?FAC[p.f]:k==='status'?(STN[stOf(p)]||''):p[k];if(typeof x==='number'&&!Number.isInteger(x))x=x.toFixed(2);x=String(x??'');return /[",\n]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x}).join(','))).join('\n');
+$('csv').onclick=()=>{try{const b=new Blob(['﻿'+toCSV(rows)],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='recruits.csv';document.body.appendChild(a);a.click();a.remove()}catch(e){$('csv').textContent='Download blocked here'}};
+$('cpy').onclick=async()=>{const l=P.filter(p=>SL.has(key(p)));const t=l.map(p=>`${p.n} (ID ${p.id}) · #${p.k} · ${p.a||'-'} · ${fmt(p.p)} power · ${fmt(p.m)} merits · ${fmt(p.kill)} kills · score ${p.sc}${stOf(p)?' · '+STN[stOf(p)]:''}${noteOf(p)?' · note: '+noteOf(p).replace(/\s+/g,' '):''}`).join('\n')||'Shortlist is empty';try{await navigator.clipboard.writeText(t);$('cpy').textContent='Copied '+l.length}catch(e){$('cpy').textContent='Copy failed'}setTimeout(()=>$('cpy').textContent='Copy shortlist',1800)};
+
+const dl=(name,txt,type)=>{const b=new Blob([txt],{type});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();a.remove()};
+$('bak').onclick=()=>{try{dl('recruit-lists-backup.json',JSON.stringify({short:[...SL],ignore:[...IG],notes:NT,status:ST},null,1),'application/json')}catch(e){$('bak').textContent='Download blocked here'}};
+$('imp').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{const o=JSON.parse(await f.text());(o.short||[]).forEach(k=>SL.add(k));(o.ignore||[]).forEach(k=>IG.add(k));Object.assign(NT,o.notes||{});Object.assign(ST,o.status||{});saveSL();saveIG();saveNT();saveST();apply()}catch(err){alertBox('That file is not a recruit backup.')}e.target.value=''});
+const alertBox=m=>{$('cnt').textContent=m};
+$('cids').onclick=e=>copyTxt(rows.map(p=>p.id).join('\n'),e.target,'Copy filtered IDs');
+{const s=$('fst');STS.slice(1).forEach(([a,b])=>{const o=document.createElement('option');o.value=a;o.textContent=b;s.appendChild(o)})}
+// map
+const cv=$('cv'),fig=$('fig'),tip=$('tip');let pts=[];
+const L10=x=>Math.log10(Math.max(x,1));
+function drawMap(){const W=fig.clientWidth,H=fig.clientHeight,dpr=devicePixelRatio||1;cv.width=W*dpr;cv.height=H*dpr;const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,W,H);
+  const pr=document.createElement('i');document.body.appendChild(pr);pr.style.color='var(--mut)';const mut=getComputedStyle(pr).color;pr.style.color='var(--line)';const line=getComputedStyle(pr).color;pr.remove();
+  const pad={l:46,r:12,t:12,b:30},x0=6.6,x1=9.4,y0=4,y1=9.1;
+  const X=v=>pad.l+(L10(v)-x0)/(x1-x0)*(W-pad.l-pad.r),Y=v=>H-pad.b-(L10(v)-y0)/(y1-y0)*(H-pad.t-pad.b);
+  c.font='12px Inter,sans-serif';c.fillStyle=mut;c.strokeStyle=line;c.lineWidth=1;
+  [1e7,1e8,1e9].forEach(v=>{const x=X(v);c.beginPath();c.moveTo(x,pad.t);c.lineTo(x,H-pad.b);c.stroke();c.fillText(fmt(v),x-10,H-10)});
+  [1e4,1e5,1e6,1e7,1e8,1e9].forEach(v=>{const y=Y(v);c.beginPath();c.moveTo(pad.l,y);c.lineTo(W-pad.r,y);c.stroke();c.fillText(fmt(v),4,y+4)});
+  if(W>520){c.fillText('Power →',W-70,H-pad.b-6);c.save();c.translate(pad.l+14,pad.t+70);c.rotate(-Math.PI/2);c.fillText('Merits →',0,0);c.restore()}
+  pts=[];const lst=rows.slice().sort((a,b)=>a.sc-b.sc);
+  for(const p of lst){if(!p.p)continue;const x=X(p.p),y=Y(p.m||1);c.fillStyle=scCol(p.sc);c.globalAlpha=.25+.6*p.sc/100;c.fillRect(x-1.5,y-1.5,3,3);pts.push([x,y,p])}c.globalAlpha=1}
+const near=e=>{const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;let b=null,bd=64;for(let i=pts.length-1;i>=0;i--){const[x,y]=pts[i],d=(x-mx)**2+(y-my)**2;if(d<bd){bd=d;b=pts[i]}}return{b,mx,my}};
+cv.addEventListener('mousemove',e=>{const{b,mx,my}=near(e);if(!b){tip.style.display='none';return}const p=b[2];tip.textContent=`${p.n} · #${p.k} · ${fmt(p.p)} power · ${fmt(p.m)} merits · score ${p.sc}`;tip.style.display='block';tip.style.left=Math.min(mx+12,fig.clientWidth-tip.offsetWidth-4)+'px';tip.style.top=(my+12)+'px'});
+cv.addEventListener('mouseleave',()=>tip.style.display='none');
+cv.addEventListener('click',e=>{const{b}=near(e);if(b)open(b[2])});
+const ro=new ResizeObserver(()=>drawMap());ro.observe(fig);
+
+apply();
+api.refresh=()=>{if(ov.classList.contains('open'))dirty=true;else apply()};
+}
+</script>
+</body>
+</html>
