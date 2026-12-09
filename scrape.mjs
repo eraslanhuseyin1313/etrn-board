@@ -57,6 +57,8 @@ async function scrapeOne(page, kingdom, id) {
   const t0 = Date.now();
   while (Date.now() - t0 < 45000) {
     await sleep(1000);
+    // The dashboard is one long page now; the players table only mounts once its section is on screen.
+    await page.evaluate(() => { const s = document.getElementById('players'); if (s) s.scrollIntoView({ block: 'start' }); }).catch(() => {});
     const r = await page.evaluate(EXTRACT, Date.now() - t0).catch(() => null);
     if (r && r.n) return r;
   }
