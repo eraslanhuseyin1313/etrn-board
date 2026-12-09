@@ -22,11 +22,14 @@ const compact = r => [r[I.id], r[I.p], r[I.m], r[I.kill], r[I.dead], r[I.heal], 
 
 // Runs inside the DragonStats page. Returns null until the player table data is in memory.
 const EXTRACT = (waitedMs) => {
-  const tbl = document.querySelector('table');
-  if (!tbl) return null;
-  const fk = Object.keys(tbl).find(k => k.startsWith('__reactFiber'));
-  let f = fk && tbl[fk], q = null;
-  for (let i = 0; i < 25 && f; i++) { const p = f.memoizedProps; if (p && p.playersQuery && p.playersQuery.playersByUpdateId) { q = p.playersQuery; break; } f = f.return; }
+  // The dashboard has several tables; find the one whose React props hold the players query.
+  let q = null;
+  for (const tbl of document.querySelectorAll('table')) {
+    const fk = Object.keys(tbl).find(k => k.startsWith('__reactFiber'));
+    let f = fk && tbl[fk];
+    for (let i = 0; i < 40 && f; i++) { const p = f.memoizedProps; if (p && p.playersQuery && p.playersQuery.playersByUpdateId) { q = p.playersQuery; break; } f = f.return; }
+    if (q) break;
+  }
   if (!q) return null;
   const ids = Object.keys(q.playersByUpdateId).filter(i => (q.playersByUpdateId[i] || []).length);
   if (!ids.length || (ids.length < 2 && waitedMs < 8000)) return null;
@@ -57,7 +60,8 @@ async function scrapeOne(page, kingdom, id) {
     const r = await page.evaluate(EXTRACT, Date.now() - t0).catch(() => null);
     if (r && r.n) return r;
   }
-  throw new Error('player table did not load');
+  const seen = await page.evaluate(() => ({ title: document.title, tables: document.querySelectorAll('table').length, text: document.body.innerText.slice(0, 120).replace(/\s+/g, ' ') })).catch(() => ({}));
+  throw new Error(`player table did not load (page: "${seen.title}", tables: ${seen.tables}, text: "${seen.text}")`);
 }
 
 const dayOf = iso => iso.slice(0, 10);
