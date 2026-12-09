@@ -61,12 +61,22 @@ button,input,select{font:inherit;font-size:16px;color:inherit}
 .kpis{display:flex;flex-wrap:wrap;gap:10px 34px;margin-top:20px}
 .kpi b{display:block;font-size:clamp(22px,3vw,30px);font-weight:700;font-variant-numeric:tabular-nums}
 .kpi span{font-size:13px;opacity:.85}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.tabs a{color:#fff;text-decoration:none;min-height:42px;display:inline-flex;align-items:center;gap:6px;padding:0 18px;border-radius:999px;border:1px solid rgba(255,255,255,.4);font-weight:600}
+.tabs a:hover{border-color:#fff}
+.tabs a.on{background:#fff;color:#a3162b;border-color:#fff}
+.tabs .bd{background:rgba(0,0,0,.25);border-radius:999px;padding:0 8px;font-size:13px}
+.tabs a.on .bd{background:#a3162b;color:#fff}
+.alert{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;border:1px solid #d89a00;background:var(--hi);border-radius:10px;padding:10px 14px;margin:0 0 12px;font-size:15px}
+.fire{font-size:14px;margin-inline-end:4px}
 </style>
 <header class="mast band">
   <h1 id="ttl">Recruit Board</h1>
   <p id="sub">Every player from your DragonStats kingdom list, scored for recruiting. Data loads below.</p>
   <div class="kpis" id="kpis"></div>
+  <nav class="tabs" id="tabs" aria-label="Sayfalar"><a href="#" data-v="players" class="on">Oyuncular</a><a href="#ittifaklar" data-v="alliances">İttifaklar</a><a href="#migration" data-v="migration">Migration Board <span class="bd" id="mgc">0</span></a></nav>
 </header>
+<p class="alert band" id="v2warn" style="margin:0;border-radius:0" hidden><span><b>Yeni özellikler için bir kurulum adımı kaldı:</b> Supabase SQL Editor'da <b>2-yeni-ozellikler.sql</b> dosyasını çalıştır. O zamana kadar atama, kayıtlı filtreler ve geçmiş grafiği çalışmaz.</span></p>
 
 <style>
 .top{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:24px;align-items:start}
@@ -86,7 +96,7 @@ button,input,select{font:inherit;font-size:16px;color:inherit}
 .chk{flex-direction:row!important;align-items:center;gap:8px!important;color:var(--ink)!important;font-size:15px!important;min-height:44px}
 .chk input{width:20px;height:20px}
 </style>
-<section class="band top">
+<section class="band top" id="vp1">
   <div>
     <h2 style="font-size:clamp(22px,2.6vw,30px);margin-bottom:12px">Field map: power against merits</h2>
     <div class="fig" id="fig"><canvas id="cv"></canvas><div class="tip" id="tip"></div></div>
@@ -99,7 +109,13 @@ button,input,select{font:inherit;font-size:16px;color:inherit}
       <button class="btn" data-p="fighters">Fighters</button>
       <button class="btn" data-p="whales">Biggest power</button>
       <button class="btn" data-p="rising">Rising today</button>
+      <button class="btn" data-p="fire">🔥 Aktif savaşçılar</button>
       <button class="btn" data-p="reset">Clear filters</button>
+    </div>
+    <div class="sf" id="sfrow">
+      <select id="sfl" aria-label="Kayıtlı filtreler"><option value="">Kayıtlı filtreler…</option></select>
+      <button class="btn" id="sfd" type="button" disabled>Sil</button>
+      <form id="sff" class="sfform"><input id="sfn" placeholder="Filtre adı" maxlength="60" aria-label="Filtre adı" required><button class="btn" type="submit">Bu filtreyi kaydet</button></form>
     </div>
     <div class="flt">
       <label class="w">Search name, player ID or alliance<input id="q" type="search" placeholder="e.g. Topgun, 59635, [CHUB]"></label>
@@ -116,7 +132,9 @@ button,input,select{font:inherit;font-size:16px;color:inherit}
       <label>Max power ratio (%)<input id="frx" type="number" min="0" max="100" step="5" placeholder="100"></label>
       <label class="chk"><input id="fs" type="checkbox"> Shortlist only</label>
       <label class="chk"><input id="fn" type="checkbox"> With notes only</label>
-      <label class="w">Status<select id="fst"><option value="">All statuses</option><option value="none">No status</option><option value="any">Any status</option></select></label>
+      <label>Status<select id="fst"><option value="">All statuses</option><option value="none">No status</option><option value="any">Any status</option></select></label>
+      <label>Atanan<select id="fas"><option value="">Herkes</option><option value="me">Bana atananlar</option><option value="none">Atanmamış</option></select></label>
+      <label class="chk w"><input id="ffi" type="checkbox"> 🔥 Sadece aktif savaşçılar</label>
     </div>
   </div>
 </section>
@@ -151,8 +169,17 @@ td.nt{max-width:200px;overflow:hidden;text-overflow:ellipsis;color:var(--mut);fo
 .pg{display:flex;gap:8px;align-items:center;justify-content:center;margin-top:14px}
 .tw{max-height:78vh;overflow:auto;border:1px solid var(--line);border-radius:10px}
 .note{font-size:13px;color:var(--mut);max-width:90ch}
+.sf{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px;align-items:center}
+.sf select,.sf input{height:40px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--bg);font-size:15px}
+.sf select{flex:1 1 160px}.sfform{display:flex;gap:8px;flex:1 1 260px}.sfform input{flex:1 1 120px}
+.assel{height:34px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-size:14px;padding:0 4px;max-width:140px}
+.assel.set{border-color:var(--teal);color:var(--teal);font-weight:600}
+.hist{display:grid;gap:10px}
+.hc{margin:0}.hc figcaption{font-size:13px;color:var(--mut);display:flex;gap:8px;align-items:baseline}.hc figcaption b{color:var(--ink);font-size:15px}
+.hc svg{width:100%;height:auto;display:block}
 </style>
-<section class="band" style="padding-top:0">
+<section class="band" style="padding-top:0" id="vp2">
+  <div class="alert" id="falert" hidden></div>
   <div class="bar">
     <span class="cnt" id="cnt"></span>
     <div class="acts">
@@ -166,6 +193,58 @@ td.nt{max-width:200px;overflow:hidden;text-overflow:ellipsis;color:var(--mut);fo
   <div class="tw"><table><thead id="th"></thead><tbody id="tb"></tbody></table></div>
   <div class="pg"><button class="btn" id="prev">Previous</button><span id="pgi"></span><button class="btn" id="next">Next</button></div>
   <p class="note" id="how"><b>Recruit score (0–100):</b> percentile blend across all scanned players: total merits 30%, units killed 25%, power 20%, KvK merit/power ratio (enemy merits ÷ power) 15%, enemy merits 10%; then multiplied by activity (last login ≤3 days ×1, ≤7 days ×0.85, ≤30 days ×0.6, older ×0.3). <b>Power ratio</b> is current power as a % of the player's peak power; a low ratio means they have lost a lot. The table is sorted by enemy merits to start. Ignored players are hidden unless you switch the Ignored filter. Statuses, shortlist, ignore list and notes are shared with your whole team and update live. Back up saves a copy to a file; Restore loads one (for example the backup from your old offline file). Deltas (small coloured numbers) compare each kingdom's latest scan with its previous one, usually a day apart. Total merits stop at the game's 500M cap, which is why a row of top players sits flat on the map. DragonStats scans cover at most a kingdom's top 600 players by power. Data collected from DragonStats.com dashboards.</p>
+  <p class="note"><b>🔥 Aktif savaşçı:</b> son 3 günde oyuna girmiş ve merit veya kill artışında tüm oyuncuların ilk %3'ünde olan oyuncu. <b>Merit / Kill artışı</b> son 7 günün farkıdır (geçmiş birikene kadar bir önceki taramayla fark; küçük yazı kaç günü kapsadığını gösterir). <b>Atanan</b> ve <b>kayıtlı filtreler</b> tüm takımla paylaşılır. Oyuncu paneldeki <b>Geçmiş</b> grafiği her gece taramasıyla dolar.</p>
+</section>
+
+<style>
+.vh{font-size:clamp(22px,2.6vw,30px);margin-bottom:6px}
+.flt3{display:flex;flex-wrap:wrap;gap:12px;margin:14px 0}
+.flt3 label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut);flex:0 1 220px}
+.flt3 input,.flt3 select{height:44px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--bg)}
+.chip{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:3px 10px;font-size:13px;cursor:pointer;color:var(--ink);min-height:30px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip:hover{border-color:var(--crim)}.chip small{color:var(--mut)}
+.btn.sm{min-height:32px;padding:0 10px;font-size:13px}
+#atb tr{cursor:default}
+.kb{display:grid;grid-template-columns:repeat(4,minmax(250px,1fr));gap:14px;overflow-x:auto;padding-bottom:6px}
+.kcol{background:var(--soft);border:2px solid transparent;border-radius:12px;padding:10px;min-height:260px}
+.kcol.over{border-color:var(--teal);border-style:dashed}
+.kcol h3{margin:2px 4px 10px;font-size:16px;display:flex;justify-content:space-between;gap:8px}
+.kcol h3 span{color:var(--mut);font-weight:600}
+.kcol.c-sent h3{color:#1d6fd8}.kcol.c-talk h3{color:#b07800}.kcol.c-done h3{color:var(--teal)}.kcol.c-no h3{color:var(--crim)}
+.card{background:var(--bg);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;cursor:grab;font-size:13.5px}
+.card.c-sent{border-left-color:#1d6fd8}.card.c-talk{border-left-color:#d89a00}.card.c-done{border-left-color:var(--teal)}.card.c-no{border-left-color:var(--crim)}
+.card:hover{box-shadow:0 2px 10px rgba(0,0,0,.08)}
+.card .t{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.card .t b{font-size:15px;overflow-wrap:anywhere}
+.card .m{color:var(--mut);margin:2px 0 6px}
+.card .s{font-variant-numeric:tabular-nums;margin-bottom:8px}
+.card .c{display:flex;flex-wrap:wrap;gap:6px}
+.card .nt{color:var(--mut);margin-top:6px;font-style:italic;overflow-wrap:anywhere}
+.card .ag{color:var(--mut);font-size:12px;margin-top:6px}
+.card.drag{opacity:.4}
+.kempty{color:var(--mut);font-size:13px;padding:8px 4px}
+</style>
+<section class="band" id="va" hidden>
+  <h2 class="vh">İttifaklar</h2>
+  <p class="note">Her krallıktaki her ittifak tek satırda: toplam güç, merit, kill, son 3 günde aktif oyuncu sayısı ve aktif savaşçılar. "En iyi adaylar" ittifakın en yüksek skorlu 3 oyuncusu (yok sayılanlar hariç); isme tıkla, oyuncu açılır.</p>
+  <div class="flt3">
+    <label>İttifak ara<input id="aq" type="search" placeholder="örn. CHUB"></label>
+    <label>Krallık<select id="ak"><option value="">Tüm krallıklar</option></select></label>
+    <label>En az oyuncu<input id="an" type="number" min="1" step="1" placeholder="5"></label>
+  </div>
+  <div class="bar"><span class="cnt" id="acnt"></span></div>
+  <div class="tw"><table><thead id="ath"></thead><tbody id="atb"></tbody></table></div>
+  <div class="pg"><button class="btn" id="aprev">Önceki</button><span id="apgi"></span><button class="btn" id="anext">Sonraki</button></div>
+</section>
+<section class="band" id="vm" hidden>
+  <h2 class="vh">Migration Board</h2>
+  <p class="note">Durumu "Mesaj atıldı" ve sonrası olan tüm oyuncular. Kartı başka sütuna sürükle ya da karttaki menüden durumunu değiştir; herkes aynı panoyu canlı görür. Karta tıklayınca oyuncu açılır.</p>
+  <div class="flt3">
+    <label>Ara<input id="mq" type="search" placeholder="isim, ID, ittifak, not"></label>
+    <label>Krallık<select id="mk"><option value="">Tüm krallıklar</option></select></label>
+    <label>Atanan<select id="mas"><option value="">Herkes</option><option value="me">Bana atananlar</option><option value="none">Atanmamış</option></select></label>
+  </div>
+  <div class="kb" id="kb"></div>
 </section>
 
 <section class="band" id="nodata" hidden><div class="empty"><b>Henüz veri yok.</b> GitHub'da ilk taramayı başlat (Actions → Nightly scrape → Run workflow). Yaklaşık 20 dakika sonra bu sayfayı yenile.</div></section>
@@ -196,6 +275,11 @@ td.nt{max-width:200px;overflow:hidden;text-overflow:ellipsis;color:var(--mut);fo
       <p class="note">Yeni eklenen krallık bir sonraki gece taramasında (21:00) gelir.</p>
     </div>
   </div>
+  <div id="dsc" hidden style="margin-top:22px;max-width:720px">
+    <h3 style="margin:0 0 10px;font-size:17px">Discord bildirimi</h3>
+    <form class="tf" id="dscf"><input id="dscu" type="url" placeholder="https://discord.com/api/webhooks/..." aria-label="Discord webhook linki"><button class="btn" type="submit">Kaydet</button></form>
+    <p class="note" id="dscs">Discord'da kanal ayarları → Entegrasyonlar → Webhook'lar → Yeni Webhook → Webhook URL'sini kopyala, buraya yapıştır. Her gece taramadan sonra o kanala yeni adaylar gönderilir. Boş bırakıp kaydedersen bildirim kapanır.</p>
+  </div>
   <p class="note" id="runinfo" style="margin-top:18px"></p>
   <p class="note">Giriş yapan: <b id="meis"></b> <button class="btn" id="logout" style="margin-inline-start:8px">Çıkış yap</button></p>
 </section>
@@ -220,7 +304,7 @@ td.nt{max-width:200px;overflow:hidden;text-overflow:ellipsis;color:var(--mut);fo
 <script>
 {
 const SUPABASE_URL='https://zmompcakdulzybrslxfp.supabase.co', SUPABASE_KEY='sb_publishable_mgZkjfA4w9ZKuT4guxXWxQ_e0yngdqG';
-const FIELDS=['k','id','n','a','f','p','tp','m','km','em','wm','mi','mc','ma','mm','mo','abm','kill','dead','heal','t4d','t5d','t4h','t5h','t4hu','t5hu','vic','fail','atk','sct','cl','tier','kj','kw','lart','alh','gems','streak','help','gath','trd','arena','sbr','yj','yw','cs','ll','dp','dm','dk','dh','dd'];
+const FIELDS=['k','id','n','a','f','p','tp','m','km','em','wm','mi','mc','ma','mm','mo','abm','kill','dead','heal','t4d','t5d','t4h','t5h','t4hu','t5hu','vic','fail','atk','sct','cl','tier','kj','kw','lart','alh','gems','streak','help','gath','trd','arena','sbr','yj','yw','cs','ll','dp','dm','dk','dh','dd','gm','gk'];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let tt;const toast=m=>{const e=$('toast');e.textContent=m;e.style.display='block';clearTimeout(tt);tt=setTimeout(()=>e.style.display='none',2600)};
@@ -237,13 +321,14 @@ const out=async()=>{await sb.auth.signOut();location.reload()};
 $('gout').onclick=out;$('logout').onclick=out;
 
 async function all(q){let out=[],i=0;for(;;){const {data,error}=await q().range(i,i+999);if(error)throw error;out=out.concat(data);if(data.length<1000)return out;i+=1000}}
-const SAVED={},META={};const api={SL:new Set(),IG:new Set(),NT:{},ST:{},meta:k=>META[k],refresh:()=>{}};
-const take=r=>{const k=r.pkey;SAVED[k]={shortlist:!!r.shortlist,ignored:!!r.ignored,status:r.status||'',note:r.note||''};META[k]={by:r.updated_by,at:r.updated_at};
-  r.shortlist?api.SL.add(k):api.SL.delete(k);r.ignored?api.IG.add(k):api.IG.delete(k);if(r.note)api.NT[k]=r.note;else delete api.NT[k];if(r.status)api.ST[k]=r.status;else delete api.ST[k]};
+const SAVED={},META={};const api={SL:new Set(),IG:new Set(),NT:{},ST:{},AS:{},SA:{},members:[],filters:[],v2:false,me:'',meta:k=>META[k],refresh:()=>{},filtersChanged:()=>{}};
+const take=r=>{const k=r.pkey;SAVED[k]={shortlist:!!r.shortlist,ignored:!!r.ignored,status:r.status||'',note:r.note||'',assignee:r.assignee||'',status_at:r.status_at||null};META[k]={by:r.updated_by,at:r.updated_at};
+  r.shortlist?api.SL.add(k):api.SL.delete(k);r.ignored?api.IG.add(k):api.IG.delete(k);if(r.note)api.NT[k]=r.note;else delete api.NT[k];if(r.status)api.ST[k]=r.status;else delete api.ST[k];
+  if(r.assignee)api.AS[k]=r.assignee;else delete api.AS[k];if(r.status_at)api.SA[k]=r.status_at;else delete api.SA[k]};
 let st;api.sync=()=>{clearTimeout(st);st=setTimeout(syncNow,350)};
-async function syncNow(){const keys=new Set([...api.SL,...api.IG,...Object.keys(api.NT),...Object.keys(api.ST),...Object.keys(SAVED)]);const up=[];const now=new Date().toISOString();
-  for(const k of keys){const c={shortlist:api.SL.has(k),ignored:api.IG.has(k),status:api.ST[k]||'',note:api.NT[k]||''};const s=SAVED[k]||{shortlist:false,ignored:false,status:'',note:''};
-    if(c.shortlist!==s.shortlist||c.ignored!==s.ignored||c.status!==s.status||c.note!==s.note)up.push({pkey:k,...c,updated_by:me,updated_at:now})}
+async function syncNow(){const keys=new Set([...api.SL,...api.IG,...Object.keys(api.NT),...Object.keys(api.ST),...Object.keys(api.AS),...Object.keys(SAVED)]);const up=[];const now=new Date().toISOString();
+  for(const k of keys){const c={shortlist:api.SL.has(k),ignored:api.IG.has(k),status:api.ST[k]||'',note:api.NT[k]||''};if(api.v2)c.assignee=api.AS[k]||'';const s=SAVED[k]||{shortlist:false,ignored:false,status:'',note:'',assignee:'',status_at:null};
+    if(c.shortlist!==s.shortlist||c.ignored!==s.ignored||c.status!==s.status||c.note!==s.note||(api.v2&&c.assignee!==s.assignee)){const row={pkey:k,...c,updated_by:me,updated_at:now};if(api.v2)row.status_at=c.status!==s.status?(c.status?now:null):(s.status_at||null);up.push(row)}}
   if(!up.length)return;
   for(let i=0;i<up.length;i+=500){const ch=up.slice(i,i+500);const {error}=await sb.from('player_marks').upsert(ch);if(error){toast('Kaydedilemedi: '+error.message);return}ch.forEach(take)}
   toast(up.length===1?'Kaydedildi':up.length+' değişiklik kaydedildi')}
@@ -254,7 +339,7 @@ async function poll(){try{const {data}=await sb.from('player_marks').select('*')
 let KDS=[];
 async function teamPanel(){
   const [m,k,r]=await Promise.all([sb.from('members').select('email').order('email'),sb.from('kingdoms').select('kingdom,dashboard_id').order('kingdom'),sb.from('scrape_runs').select('*').order('id',{ascending:false}).limit(1)]);
-  const ms=m.data||[];KDS=k.data||[];
+  const ms=m.data||[];KDS=k.data||[];api.members=ms.map(x=>x.email);
   $('mcount').textContent=ms.length;$('kcount').textContent=KDS.length;$('meis').textContent=me;
   $('mlist').innerHTML=ms.map(x=>`<li>${esc(x.email)}${x.email===me?'':`<button data-rm="${esc(x.email)}" title="Takımdan çıkar" aria-label="Takımdan çıkar">✕</button>`}</li>`).join('');
   $('klist').innerHTML=KDS.map(x=>`<li><a href="https://dragonstats.com/dashboard/${esc(x.dashboard_id)}#players" target="_blank" rel="noopener">#${esc(x.kingdom)}</a><button data-rk="${esc(x.kingdom)}" title="Listeden çıkar" aria-label="Listeden çıkar">✕</button></li>`).join('');
@@ -265,25 +350,39 @@ $('klist').addEventListener('click',async e=>{const b=e.target.closest('[data-rk
 $('madd').addEventListener('submit',async e=>{e.preventDefault();const em=$('mem').value.trim().toLowerCase();const {error}=await sb.from('members').upsert({email:em,added_by:me});if(error)return toast('Olmadı: '+error.message);$('mem').value='';toast(em+' takıma eklendi');teamPanel()});
 $('kadd').addEventListener('submit',async e=>{e.preventDefault();const m=$('kurl').value.match(/dashboard\/([a-z0-9]+)/i);if(!m)return toast('Link şöyle olmalı: https://dragonstats.com/dashboard/...');const {error}=await sb.from('kingdoms').upsert({kingdom:+$('kno').value,dashboard_id:m[1]});if(error)return toast('Olmadı: '+error.message);$('kno').value='';$('kurl').value='';toast('Krallık eklendi, bu gece taranacak');teamPanel()});
 
+async function discordPanel(){const {data,error}=await sb.from('app_settings').select('value,updated_by,updated_at').eq('key','discord_webhook').maybeSingle();if(error)return;$('dsc').hidden=false;
+  const v=(data&&data.value)||'';$('dscu').value=v?v.replace(/\/[^/]+$/,'/••••••'):'';$('dscu').dataset.masked=v?'1':'';if(data&&data.updated_by&&v)$('dscs').firstChild.textContent=`Bildirim açık (kaydeden: ${data.updated_by}). Değiştirmek için yeni linki yapıştır; kapatmak için boş bırakıp kaydet. `}
+$('dscu').addEventListener('focus',e=>{if(e.target.dataset.masked){e.target.value='';e.target.dataset.masked=''}});
+$('dscf').addEventListener('submit',async e=>{e.preventDefault();const el=$('dscu');if(el.dataset.masked)return toast('Değişiklik yok');const v=el.value.trim();
+  if(v&&!/^https:\/\/(discord|discordapp)\.com\/api\/webhooks\//.test(v))return toast('Link https://discord.com/api/webhooks/ ile başlamalı');
+  const {error}=await sb.from('app_settings').upsert({key:'discord_webhook',value:v,updated_by:me,updated_at:new Date().toISOString()});if(error)return toast('Kaydedilemedi: '+error.message);
+  toast(v?'Discord bildirimi açıldı, bu geceden itibaren gelecek':'Discord bildirimi kapatıldı');discordPanel()});
+api.series=async(k,id)=>{const {data,error}=await sb.rpc('player_series',{k:+k,pid:String(id)});if(error)throw error;return data||[]};
+async function loadFilters(){const {data,error}=await sb.from('saved_filters').select('*').order('name');if(error)return false;api.filters=data||[];api.filtersChanged();return true}
+api.addFilter=async(name,obj)=>{const {error}=await sb.from('saved_filters').insert({name,filters:obj,created_by:me});if(error){toast('Kaydedilemedi: '+error.message);return false}await loadFilters();toast('Filtre kaydedildi');return true};
+api.delFilter=async id=>{const {error}=await sb.from('saved_filters').delete().eq('id',id);if(error)return toast('Silinemedi: '+error.message);await loadFilters();toast('Filtre silindi')};
 let entered=false;
 async function enter(session){
-  if(entered||!session)return;entered=true;me=(session.user.email||'').toLowerCase();
+  if(entered||!session)return;entered=true;me=(session.user.email||'').toLowerCase();api.me=me;
   show('loading');$('lmsg').textContent='Takım kontrol ediliyor…';
   const {data:ok,error}=await sb.rpc('claim_first_member');
   if(error||!ok){entered=false;show('gate');$('gform').hidden=true;$('gout').hidden=false;$('gmsg').textContent='';gerr(error?trErr(error):`${me} henüz takımda değil. Takımdan birinin seni sitenin altındaki "Takım üyeleri" kısmına eklemesini iste, sonra tekrar giriş yap.`);return}
   try{
-    await teamPanel();
+    await teamPanel();discordPanel();
+    api.v2=!(await sb.from('player_marks').select('assignee,status_at').limit(1)).error;
+    const hasF=api.v2&&await loadFilters();if(!api.v2)$('v2warn').hidden=false;
+    let cols='kingdom,dashboard_id,scanned_at,n,rows,gain_days';if((await sb.from('kingdom_scans').select('gain_days').limit(1)).error)cols='kingdom,dashboard_id,scanned_at,n,rows';
     const scans=[];const kset=new Set(KDS.map(x=>x.kingdom));
     for(let i=0;;i+=10){$('lmsg').textContent=`Oyuncu verileri yükleniyor… ${scans.length} / ${KDS.length} krallık`;
-      const {data,error}=await sb.from('kingdom_scans').select('kingdom,dashboard_id,scanned_at,n,rows').order('kingdom').range(i,i+9);if(error)throw error;scans.push(...data);if(data.length<10)break}
+      const {data,error}=await sb.from('kingdom_scans').select(cols).order('kingdom').range(i,i+9);if(error)throw error;scans.push(...data);if(data.length<10)break}
     $('lmsg').textContent='Notlar ve durumlar yükleniyor…';
     (await all(()=>sb.from('player_marks').select('*').order('pkey'))).forEach(r=>{take(r);if(r.updated_at>lastTs)lastTs=r.updated_at});
     const use=scans.filter(s=>kset.has(s.kingdom)&&s.rows&&s.rows.length);
     show('app');
     if(!use.length){$('nodata').hidden=false;document.querySelectorAll('#app>section.top,#app>section.band:not(#team):not(#nodata)').forEach(s=>s.hidden=true);return}
     const D={fields:FIELDS,rows:[],kd:{},ref:0};
-    for(const s of use){D.rows.push(...s.rows);D.kd[s.kingdom]={at:s.scanned_at,n:s.n,cid:s.dashboard_id};D.ref=Math.max(D.ref,Date.parse(s.scanned_at))}
-    startBoard(D,api);
+    for(const s of use){D.rows.push(...s.rows);D.kd[s.kingdom]={at:s.scanned_at,n:s.n,cid:s.dashboard_id,gd:s.gain_days||null};D.ref=Math.max(D.ref,Date.parse(s.scanned_at))}
+    startBoard(D,api);if(!hasF)$('sfrow').hidden=true;
     try{sb.channel('marks').on('postgres_changes',{event:'*',schema:'public',table:'player_marks'},p=>remote(p.new)).subscribe()}catch(e){}
     setInterval(poll,60000);
   }catch(e){show('gate');$('gform').hidden=true;$('gout').hidden=false;gerr('Veriler yüklenemedi: '+((e&&e.message)||e))}
@@ -308,6 +407,11 @@ P.forEach(p=>{p.kd=p.dead>0?p.kill/p.dead:null;p.mp=p.p>0?(p.em||0)/p.p*100:0;p.
 function pct(key){const v=P.map(p=>p[key]||0).slice().sort((a,b)=>a-b),n=v.length;return x=>{let lo=0,hi=n;while(lo<hi){const m=(lo+hi)>>1;if(v[m]<(x||0))lo=m+1;else hi=m}return lo/n}}
 const pm=pct('m'),pk=pct('kill'),pp=pct('p'),pr=pct('mp'),pe=pct('em');
 P.forEach(p=>{const a=p.ago<=3?1:p.ago<=7?.85:p.ago<=30?.6:.3;p.sc=Math.round(100*a*(.3*pm(p.m)+.25*pk(p.kill)+.2*pp(p.p)+.15*pr(p.mp)+.1*pe(p.em)))});
+// active fighters: gain over the last ~7 days (or since the previous scan until history builds up)
+P.forEach(p=>{const kd=D.kd[p.k]||{};p.gm2=p.gm!=null?p.gm:p.dm;p.gk2=p.gk!=null?p.gk:p.dk;p.gd=p.gm!=null?(kd.gd||null):(p.dm!=null?1:null)});
+const pgm=pct('gm2'),pgk=pct('gk2');
+P.forEach(p=>{p.fire=p.ago<=3&&((p.gm2>0&&pgm(p.gm2)>=.97)||(p.gk2>0&&pgk(p.gk2)>=.97))?1:0});
+const PK={};P.forEach(p=>PK[p.k+':'+p.id]=p);
 const scCol=s=>`hsl(${Math.round(200-200*s/100)} ${40+s/2.5}% ${s>60?42:48}%)`;
 
 // header
@@ -316,8 +420,8 @@ document.getElementById('ttl').textContent=`Recruit Board · ${kds.length} kingd
 const dates=kds.map(k=>D.kd[k].at).sort();
 document.getElementById('sub').textContent=`${P.length.toLocaleString()} Call of Dragons players from your DragonStats kingdom list, scored for recruiting. Latest scans ${dates[0].slice(0,10)} to ${dates[dates.length-1].slice(0,10)}.`;
 const act3=P.filter(p=>p.ago<=3).length, big=P.filter(p=>p.p>=100e6).length;
-document.getElementById('kpis').innerHTML=[[P.length.toLocaleString(),'players'],[kds.length,'kingdoms'],[act3.toLocaleString(),'logged in last 3 days'],[big.toLocaleString(),'over 100M power'],[fmt(P.reduce((a,p)=>a+(p.m||0),0)),'total merits']].map(([b,s])=>`<div class="kpi"><b>${b}</b><span>${s}</span></div>`).join('');
-const fk=document.getElementById('fk');kds.forEach(k=>{const o=document.createElement('option');o.value=k;o.textContent=`#${k} (${D.kd[k].n} players)`;fk.appendChild(o)});
+document.getElementById('kpis').innerHTML=[[P.length.toLocaleString(),'players'],[kds.length,'kingdoms'],[act3.toLocaleString(),'logged in last 3 days'],[big.toLocaleString(),'over 100M power'],[P.filter(p=>p.fire).length.toLocaleString(),'🔥 aktif savaşçı'],[fmt(P.reduce((a,p)=>a+(p.m||0),0)),'total merits']].map(([b,s])=>`<div class="kpi"><b>${b}</b><span>${s}</span></div>`).join('');
+['fk','ak','mk'].forEach(id=>{const sel=document.getElementById(id);kds.forEach(k=>{const o=document.createElement('option');o.value=k;o.textContent=`#${k} (${D.kd[k].n} players)`;sel.appendChild(o)})});
 
 // shortlist
 const SL=api.SL,IG=api.IG,NT=api.NT;
@@ -331,23 +435,33 @@ const stOf=p=>ST[p.k+':'+p.id]||'';
 const stSel=(k,v,id)=>`<select class="stsel ${STC[v]||''}" ${id?`id="${id}"`:''} data-st="${esc(k)}" aria-label="Status">${STS.map(([a,b])=>`<option value="${a}"${a===v?' selected':''}>${b}</option>`).join('')}</select>`;
 async function copyTxt(t,btn,label){let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch(e){try{const x=document.createElement('textarea');x.value=t;document.body.appendChild(x);x.select();ok=document.execCommand('copy');x.remove()}catch(_){}}if(btn){btn.textContent=ok?'Copied':'Copy failed';btn.classList.toggle('ok',ok);setTimeout(()=>{btn.textContent=label;btn.classList.remove('ok')},1200)}return ok}
 const key=p=>p.k+':'+p.id;
+const AS=api.AS,SA=api.SA;
+const asOf=p=>AS[key(p)]||'';
+const memName=e=>e?e.split('@')[0]:'';
+const asSel=(k,v,id)=>{const ms=api.members.slice();if(v&&!ms.includes(v))ms.push(v);return api.v2?`<select class="assel ${v?'set':''}" ${id?`id="${id}"`:''} data-as="${esc(k)}" aria-label="Atanan">${['',...ms].map(m=>`<option value="${esc(m)}"${m===v?' selected':''}>${m?esc(memName(m)):'— atanmadı'}</option>`).join('')}</select>`:'–'};
+const setAs=(k,v)=>{if(v)AS[k]=v;else delete AS[k];api.sync()};
+const setSt=(k,v)=>{if(v)ST[k]=v;else delete ST[k];SA[k]=new Date().toISOString();api.sync()};
+const gainTxt=(v,p)=>v==null?'–':(v>0?'+':'')+fmt(v)+(p.gd?`<span class="d" style="color:var(--mut)">${p.gd} gün</span>`:'');
 
 // columns
 const C=[
  {k:'star',l:'★',nosort:1,r:p=>`<button class="star ${SL.has(key(p))?'on':''}" data-s="${esc(key(p))}" aria-label="Shortlist" title="Shortlist">★</button>`},
  {k:'ign',l:'⊘',nosort:1,r:p=>`<button class="ign ${IG.has(key(p))?'on':''}" data-g="${esc(key(p))}" aria-label="Ignore" title="${IG.has(key(p))?'Unignore':'Ignore'}">⊘</button>`},
  {k:'sc',l:'Score',r:p=>`<span class="sc" style="background:${scCol(p.sc)}">${p.sc}</span>`},
- {k:'n',l:'Player',c:'l nm',r:p=>`<b>${esc(p.n)}</b><small>ID ${esc(p.id)}<button class="cid" data-id="${esc(p.id)}" title="Copy ID">Copy ID</button> · ${esc(FAC[p.f]||'')}</small>`},
+ {k:'n',l:'Player',c:'l nm',r:p=>`<b>${p.fire?'<span class="fire" title="Aktif savaşçı">🔥</span>':''}${esc(p.n)}</b><small>ID ${esc(p.id)}<button class="cid" data-id="${esc(p.id)}" title="Copy ID">Copy ID</button> · ${esc(FAC[p.f]||'')}</small>`},
  {k:'st',l:'Status',c:'l',r:p=>stSel(key(p),stOf(p))},
+ {k:'as',l:'Atanan',c:'l',r:p=>asSel(key(p),asOf(p))},
  {k:'k',l:'Kingdom',r:p=>'#'+esc(p.k)},
  {k:'a',l:'Alliance',c:'l',r:p=>esc(p.a||'–')},
  {k:'p',l:'Power',r:p=>fmt(p.p)+dlt(p.dp)},
  {k:'tp',l:'Peak power',r:p=>fmt(p.tp)},
  {k:'pr',l:'Power ratio',r:p=>p.pr==null?'–':p.pr.toFixed(1)+'%'},
  {k:'m',l:'Merits',r:p=>fmt(p.m)+dlt(p.dm)},
+ {k:'gm2',l:'Merit artışı',r:p=>gainTxt(p.gm2,p)},
  {k:'mp',l:'Merit/Power (KvK)',r:p=>p.mp.toFixed(1)+'%'},
  {k:'em',l:'Enemy merits',r:p=>fmt(p.em)},
  {k:'kill',l:'Units killed',r:p=>fmt(p.kill)+dlt(p.dk)},
+ {k:'gk2',l:'Kill artışı',r:p=>gainTxt(p.gk2,p)},
  {k:'dead',l:'Units dead',r:p=>fmt(p.dead)+dlt(p.dd)},
  {k:'kd',l:'K/D',r:p=>p.kd==null?'–':p.kd.toFixed(1)},
  {k:'heal',l:'Healed',r:p=>fmt(p.heal)+dlt(p.dh)},
@@ -363,18 +477,23 @@ const C=[
 let sortK='em',sortD=-1,page=0,PS=100,rows=[];
 const th=document.getElementById('th');
 const drawHead=()=>{th.innerHTML='<tr>'+C.map(c=>`<th class="${(c.c||'').includes('l')?'l':''} ${c.k===sortK?'s':''}" data-k="${c.k}">${c.l}${c.k===sortK?(sortD<0?' ↓':' ↑'):''}</th>`).join('')+'</tr>'};
-th.addEventListener('click',e=>{const t=e.target.closest('th');if(!t)return;const c=C.find(c=>c.k===t.dataset.k);if(!c||c.nosort)return;if(sortK===c.k)sortD=-sortD;else{sortK=c.k;sortD=(c.k==='n'||c.k==='a'||c.k==='ago'||c.k==='k'||c.k==='pr')?1:-1}page=0;apply()});
+th.addEventListener('click',e=>{const t=e.target.closest('th');if(!t)return;const c=C.find(c=>c.k===t.dataset.k);if(!c||c.nosort)return;if(sortK===c.k)sortD=-sortD;else{sortK=c.k;sortD=(c.k==='n'||c.k==='a'||c.k==='ago'||c.k==='k'||c.k==='pr'||c.k==='as')?1:-1}page=0;apply()});
 
 const $=id=>document.getElementById(id);
 const num=id=>{const v=parseFloat($(id).value);return isNaN(v)?null:v};
 function apply(){
-  const q=$('q').value.trim().toLowerCase(),k=$('fk').value,f=$('ff').value,mp=num('fp'),mx=num('fpx'),mm=num('fm'),mk=num('fkl'),ad=num('fa'),rn=num('fr'),rx=num('frx'),tr=$('ft').value,fsv=$('fst').value,so=$('fs').checked,wn=$('fn').checked,ig=$('fi').value;
-  P.forEach(p=>{p.note=noteOf(p);p.st=stOf(p)});
-  rows=P.filter(p=>(!k||p.k==k)&&(!f||p.f==f)&&(mp==null||p.p>=mp*1e6)&&(mx==null||p.p<=mx*1e6)&&(mm==null||p.m>=mm*1e6)&&(mk==null||p.kill>=mk*1e6)&&(ad==null||p.ago<=ad)&&(rn==null||(p.pr??0)>=rn)&&(rx==null||(p.pr??0)<=rx)&&(!tr||(tr==='low'?(p.tier||0)<=3:p.tier==tr))&&(!so||SL.has(key(p)))&&(!wn||p.note)&&(!fsv||(fsv==='none'?!p.st:fsv==='any'?!!p.st:p.st===fsv))&&(ig==='all'||(ig==='only'?IG.has(key(p)):!IG.has(key(p))))&&(!q||String(p.n).toLowerCase().includes(q)||String(p.id)===q||String(p.a||'').toLowerCase().includes(q)||p.note.toLowerCase().includes(q)));
+  const q=$('q').value.trim().toLowerCase(),k=$('fk').value,f=$('ff').value,mp=num('fp'),mx=num('fpx'),mm=num('fm'),mk=num('fkl'),ad=num('fa'),rn=num('fr'),rx=num('frx'),tr=$('ft').value,fsv=$('fst').value,so=$('fs').checked,wn=$('fn').checked,ig=$('fi').value,fas=$('fas').value,ffi=$('ffi').checked;
+  P.forEach(p=>{p.note=noteOf(p);p.st=stOf(p);p.as=asOf(p)});
+  rows=P.filter(p=>(!ffi||p.fire)&&(!fas||(fas==='me'?p.as===api.me:fas==='none'?!p.as:p.as===fas))&&(!k||p.k==k)&&(!f||p.f==f)&&(mp==null||p.p>=mp*1e6)&&(mx==null||p.p<=mx*1e6)&&(mm==null||p.m>=mm*1e6)&&(mk==null||p.kill>=mk*1e6)&&(ad==null||p.ago<=ad)&&(rn==null||(p.pr??0)>=rn)&&(rx==null||(p.pr??0)<=rx)&&(!tr||(tr==='low'?(p.tier||0)<=3:p.tier==tr))&&(!so||SL.has(key(p)))&&(!wn||p.note)&&(!fsv||(fsv==='none'?!p.st:fsv==='any'?!!p.st:p.st===fsv))&&(ig==='all'||(ig==='only'?IG.has(key(p)):!IG.has(key(p))))&&(!q||String(p.n).toLowerCase().includes(q)||String(p.id)===q||String(p.a||'').toLowerCase().includes(q)||p.note.toLowerCase().includes(q)));
   rows.sort((a,b)=>{let x=a[sortK],y=b[sortK];if(typeof x==='string'||typeof y==='string')return sortD*String(x??'').localeCompare(String(y??''));x=x??-Infinity;y=y??-Infinity;if(sortK==='k'){x=+x;y=+y}return sortD*(x-y)});
-  drawHead();render();drawMap();
+  drawHead();render();drawMap();fireAlert();
 }
-const cntTxt=()=>{$('cnt').textContent=`${rows.length.toLocaleString()} players match · ${SL.size} shortlisted · ${IG.size} ignored · ${Object.keys(NT).length} with notes · ${Object.keys(ST).length} with status`};
+function fireAlert(){const n=P.filter(p=>p.fire&&!stOf(p)&&!IG.has(key(p))).length;const a=$('falert');a.hidden=!n||$('ffi').checked;
+  a.innerHTML=`<span>🔥 <b>${n} aktif savaşçı</b> henüz durumsuz: son 3 günde girmiş, merit veya kill artışında ilk %3'te.</span><button class="btn" id="fshow">Göster</button>`;
+  $('fshow').onclick=()=>{$('ffi').checked=true;$('fst').value='none';$('fi').value='';sortK='gm2';sortD=-1;page=0;apply()}}
+const MIG=['sent','talk','done','no'];
+const mgCount=()=>{$('mgc').textContent=Object.values(ST).filter(v=>v==='sent'||v==='talk').length};
+const cntTxt=()=>{mgCount();$('cnt').textContent=`${rows.length.toLocaleString()} players match · ${SL.size} shortlisted · ${IG.size} ignored · ${Object.keys(NT).length} with notes · ${Object.keys(ST).length} with status`};
 function render(){
   const pages=Math.max(1,Math.ceil(rows.length/PS));page=Math.min(page,pages-1);
   cntTxt();
@@ -387,17 +506,19 @@ $('tb').addEventListener('click',e=>{const s=e.target.closest('.star');if(s){con
   if(e.target.closest('select'))return;
   const g=e.target.closest('.ign');if(g){const k=g.dataset.g;IG.has(k)?IG.delete(k):IG.add(k);saveIG();apply();return}const tr=e.target.closest('tr[data-i]');if(tr)open(rows[+tr.dataset.i])});
 let tmr;['q','fp','fpx','fm','fkl','fr','frx'].forEach(id=>$(id).addEventListener('input',()=>{clearTimeout(tmr);tmr=setTimeout(()=>{page=0;apply()},200)}));
-$('tb').addEventListener('change',e=>{const s=e.target.closest('.stsel');if(!s)return;const k=s.dataset.st;if(s.value)ST[k]=s.value;else delete ST[k];saveST();s.className='stsel '+(STC[s.value]||'');P.forEach(p=>p.st=stOf(p));cntTxt()});
-['fk','ff','fa','ft','fs','fn','fi','fst'].forEach(id=>$(id).addEventListener('change',()=>{page=0;apply()}));
+$('tb').addEventListener('change',e=>{const a=e.target.closest('.assel');if(a){setAs(a.dataset.as,a.value);a.classList.toggle('set',!!a.value);return}
+  const s=e.target.closest('.stsel');if(!s)return;const k=s.dataset.st;setSt(k,s.value);s.className='stsel '+(STC[s.value]||'');P.forEach(p=>p.st=stOf(p));cntTxt()});
+['fk','ff','fa','ft','fs','fn','fi','fst','fas','ffi'].forEach(id=>$(id).addEventListener('change',()=>{page=0;apply()}));
 
 // presets
 $('presets').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const p=b.dataset.p;
-  ['q','fp','fpx','fm','fkl','fr','frx'].forEach(i=>$(i).value='');$('fa').value='';$('fs').checked=false;$('fn').checked=false;$('fst').value='';
+  ['q','fp','fpx','fm','fkl','fr','frx'].forEach(i=>$(i).value='');$('fa').value='';$('fs').checked=false;$('fn').checked=false;$('fst').value='';$('fas').value='';$('ffi').checked=false;$('sfl').value='';$('sfd').disabled=true;
   if(p==='enemy'){sortK='em';sortD=-1}
   if(p==='score'){sortK='sc';sortD=-1;$('fa').value='7'}
   if(p==='fighters'){sortK='kill';sortD=-1;$('fa').value='7';$('fm').value='5'}
   if(p==='whales'){sortK='p';sortD=-1;$('fa').value='7'}
   if(p==='rising'){sortK='dp';sortD=-1;$('fa').value='3'}
+  if(p==='fire'){sortK='gm2';sortD=-1;$('ffi').checked=true}
   if(p==='reset'){sortK='em';sortD=-1;$('fk').value='';$('ff').value='';$('fi').value='';$('ft').value=''}
   document.querySelectorAll('#presets .btn').forEach(x=>x.classList.toggle('on',x===b&&p!=='reset'));page=0;apply()});
 
@@ -410,16 +531,19 @@ function open(p){const v=k=>{if(k.endsWith('%')){const x=p[k.slice(0,-1)];return
   const sk=key(p);
   pn.innerHTML=`<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><h3>${esc(p.n)}</h3><div class="meta">ID ${esc(p.id)} · Kingdom #${esc(p.k)} · ${esc(p.a||'No alliance')} · ${esc(FAC[p.f]||'')}<br>Last login ${p.ago>=999?'unknown':p.ago<1?'today':Math.floor(p.ago)<2?'1 day ago':Math.floor(p.ago)+' days ago'} · K/D ${p.kd==null?'–':p.kd.toFixed(1)} · Merit/Power (KvK) ${p.mp.toFixed(1)}% · Power ratio ${p.pr==null?'–':p.pr.toFixed(1)+'%'}</div></div><span class="sc" style="background:${scCol(p.sc)};font-size:22px;padding:6px 10px">${p.sc}</span></div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px"><button class="btn ${SL.has(sk)?'on':''}" id="dsl">${SL.has(sk)?'Shortlisted':'Add to shortlist'}</button><button class="btn" id="dcid">Copy ID</button><button class="btn ${IG.has(sk)?'on':''}" id="dig">${IG.has(sk)?'Ignored':'Ignore'}</button><a class="btn" style="display:inline-flex;align-items:center;text-decoration:none" href="https://dragonstats.com/dashboard/${esc(D.kd[p.k].cid)}#players" target="_blank" rel="noopener">Kingdom on DragonStats</a><button class="btn" id="dcl">Close</button></div>
-  <h4>Status</h4>${stSel(sk,ST[sk]||'','dst')}${api.meta(sk)&&api.meta(sk).by?`<div class="nsv">Son değiştiren: ${esc(api.meta(sk).by)} · ${esc(new Date(api.meta(sk).at).toLocaleString())}</div>`:''}<h4>Your notes</h4><textarea id="dnt" placeholder="e.g. contacted in game, wants to move after KvK, asks for R4">${esc(NT[sk]||'')}</textarea><div class="nsv" id="dns"></div>
+  <h4>Status</h4>${stSel(sk,ST[sk]||'','dst')} ${api.v2?`<span style="color:var(--mut);font-size:13px;margin:0 6px 0 10px">Atanan</span>${asSel(sk,AS[sk]||'','das')}`:''}${api.meta(sk)&&api.meta(sk).by?`<div class="nsv">Son değiştiren: ${esc(api.meta(sk).by)} · ${esc(new Date(api.meta(sk).at).toLocaleString())}</div>`:''}<h4>Your notes</h4><textarea id="dnt" placeholder="e.g. contacted in game, wants to move after KvK, asks for R4">${esc(NT[sk]||'')}</textarea><div class="nsv" id="dns"></div>
+  <h4>Geçmiş</h4><div class="hist" id="dhist"><span class="nsv">Yükleniyor…</span></div>
   ${[['Current KvK',KVKT],['All time',ALLT],['Change since previous scan',DAYT]].map(([h,L])=>`<h4>${h}</h4><div class="gr">${L.map(([l,k])=>`<div><span>${l}</span><b>${esc(v(k))}</b></div>`).join('')}</div>`).join('')}`;
   ov.classList.add('open');$('dcl').focus();
   $('dcl').onclick=closeP;
   $('dsl').onclick=e=>{SL.has(sk)?SL.delete(sk):SL.add(sk);saveSL();e.target.classList.toggle('on');e.target.textContent=SL.has(sk)?'Shortlisted':'Add to shortlist';render()};
   $('dig').onclick=e=>{IG.has(sk)?IG.delete(sk):IG.add(sk);saveIG();e.target.classList.toggle('on');e.target.textContent=IG.has(sk)?'Ignored':'Ignore';dirty=true};
   $('dcid').onclick=e=>copyTxt(String(p.id),e.target,'Copy ID');
-  $('dst').onchange=e=>{const s=e.target;if(s.value)ST[sk]=s.value;else delete ST[sk];saveST();s.className='stsel '+(STC[s.value]||'');dirty=true};
+  if($('das'))$('das').onchange=e=>{setAs(sk,e.target.value);e.target.classList.toggle('set',!!e.target.value);dirty=true};
+  loadHist(p);
+  $('dst').onchange=e=>{const s=e.target;setSt(sk,s.value);s.className='stsel '+(STC[s.value]||'');dirty=true};
   let nt;$('dnt').addEventListener('input',e=>{clearTimeout(nt);const v=e.target.value;nt=setTimeout(()=>{if(v.trim())NT[sk]=v;else delete NT[sk];saveNT();$('dns').textContent='Saved '+new Date().toLocaleTimeString();dirty=true},400)});}
-let dirty=false;const closeP=()=>{ov.classList.remove('open');if(dirty){dirty=false;apply()}else render()};
+let dirty=false;const closeP=()=>{ov.classList.remove('open');histTok++;if(dirty||view!=='players'){dirty=false;refreshView()}else render()};
 ov.addEventListener('click',e=>{if(e.target===ov)closeP()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ov.classList.contains('open'))closeP()});
 
@@ -454,8 +578,99 @@ cv.addEventListener('mouseleave',()=>tip.style.display='none');
 cv.addEventListener('click',e=>{const{b}=near(e);if(b)open(b[2])});
 const ro=new ResizeObserver(()=>drawMap());ro.observe(fig);
 
-apply();
-api.refresh=()=>{if(ov.classList.contains('open'))dirty=true;else apply()};
+// ---------- history chart (player panel) ----------
+let histTok=0;
+function histSvg(pts,label){const W=520,H=110,pl=52,pr=10,pt=8,pb=20;const vs=pts.map(x=>x[1]);let lo=Math.min(...vs),hi=Math.max(...vs);if(hi===lo){hi+=1;lo-=1}
+  const t0=Date.parse(pts[0][0]),t1=Date.parse(pts[pts.length-1][0])||t0+1;const X=t=>pl+(t1===t0?0:(Date.parse(t)-t0)/(t1-t0))*(W-pl-pr),Y=v=>pt+(1-(v-lo)/(hi-lo))*(H-pt-pb);
+  const d=pts.map((x,i)=>(i?'L':'M')+X(x[0]).toFixed(1)+' '+Y(x[1]).toFixed(1)).join(' ');const last=vs[vs.length-1],ch=last-vs[0];
+  return `<figure class="hc"><figcaption>${label} <b>${fmt(last)}</b>${ch?`<span class="${ch>0?'up':'dn'}">${ch>0?'+':''}${fmt(ch)} (${pts.length} tarama)</span>`:''}</figcaption>
+  <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label} geçmişi"><g style="font:11px Inter,sans-serif;fill:var(--mut)"><text x="0" y="${pt+9}">${fmt(hi)}</text><text x="0" y="${H-pb}">${fmt(lo)}</text><text x="${pl}" y="${H-4}">${pts[0][0].slice(5)}</text><text x="${W-pr}" y="${H-4}" text-anchor="end">${pts[pts.length-1][0].slice(5)}</text></g>
+  <line x1="${pl}" x2="${W-pr}" y1="${H-pb}" y2="${H-pb}" style="stroke:var(--line)"/><path d="${d}" fill="none" style="stroke:var(--crim)" stroke-width="2" stroke-linejoin="round"/>${pts.map(x=>`<circle cx="${X(x[0]).toFixed(1)}" cy="${Y(x[1]).toFixed(1)}" r="2.5" style="fill:var(--crim)"><title>${x[0]}: ${fmt(x[1])}</title></circle>`).join('')}</svg></figure>`}
+async function loadHist(p){const tok=++histTok,el=()=>tok===histTok?$('dhist'):null;
+  if(!api.v2){el().innerHTML='<span class="nsv">Geçmiş grafiği için yeni SQL kurulumu gerekli.</span>';return}
+  try{const rs=await api.series(p.k,p.id);const e=el();if(!e)return;
+    if(rs.length<2){e.innerHTML='<span class="nsv">Geçmiş her gece birikiyor. Grafik en az 2 tarama olunca burada görünür.</span>';return}
+    const S=i=>rs.filter(x=>x.r&&x.r[i]!=null).map(x=>[x.day,+x.r[i]]);
+    e.innerHTML=[[1,'Güç'],[2,'Toplam merit'],[3,'Kill'],[6,'Enemy merits']].map(([i,l])=>{const s=S(i);return s.length>1?histSvg(s,l):''}).join('')}
+  catch(err){const e=el();if(e)e.innerHTML=`<span class="nsv">Geçmiş yüklenemedi: ${esc(err.message||err)}</span>`}}
+
+// ---------- saved filters (shared with the team) ----------
+const FIDS=['q','fk','ff','fp','fpx','fm','fkl','fa','ft','fi','fr','frx','fs','fn','fst','fas','ffi'];
+const getState=()=>{const o={sortK,sortD};FIDS.forEach(id=>{const e=$(id);o[id]=e.type==='checkbox'?e.checked:e.value});return o};
+const setState=o=>{FIDS.forEach(id=>{const e=$(id);if(e.type==='checkbox')e.checked=!!o[id];else e.value=o[id]??''});if(o.sortK){sortK=o.sortK;sortD=o.sortD||-1}page=0;document.querySelectorAll('#presets .btn').forEach(x=>x.classList.remove('on'));apply()};
+api.filtersChanged=()=>{const sel=$('sfl'),cur=sel.value;sel.innerHTML='<option value="">Kayıtlı filtreler…</option>'+api.filters.map(f=>`<option value="${f.id}">${esc(f.name)}${f.created_by?' · '+esc(memName(f.created_by)):''}</option>`).join('');sel.value=api.filters.some(f=>String(f.id)===cur)?cur:'';$('sfd').disabled=!sel.value};
+api.filtersChanged();
+$('sfl').addEventListener('change',e=>{const f=api.filters.find(x=>String(x.id)===e.target.value);$('sfd').disabled=!f;if(f)setState(f.filters)});
+$('sfd').onclick=()=>{const f=api.filters.find(x=>String(x.id)===$('sfl').value);if(f&&confirm(`"${f.name}" filtresi herkes için silinsin mi?`))api.delFilter(f.id)};
+$('sff').addEventListener('submit',async e=>{e.preventDefault();const n=$('sfn').value.trim();if(!n)return;if(await api.addFilter(n,getState())){$('sfn').value='';const f=api.filters.find(x=>x.name===n);if(f){$('sfl').value=String(f.id);$('sfd').disabled=false}}});
+
+// ---------- alliances page ----------
+let aSortK='pw',aSortD=-1,aPage=0,AROWS=[];
+const AC=[
+ {k:'k',l:'Krallık',r:x=>'#'+esc(x.k)},
+ {k:'a',l:'İttifak',c:'l',r:x=>`<b>${esc(x.a)}</b>`},
+ {k:'n',l:'Oyuncu',r:x=>x.n},
+ {k:'pw',l:'Toplam güç',r:x=>fmt(x.pw)},
+ {k:'avg',l:'Ort. güç',r:x=>fmt(x.avg)},
+ {k:'m',l:'Toplam merit',r:x=>fmt(x.m)},
+ {k:'em',l:'Enemy merits',r:x=>fmt(x.em)},
+ {k:'kill',l:'Kill',r:x=>fmt(x.kill)},
+ {k:'gm',l:'Merit artışı',r:x=>x.gm?(x.gm>0?'+':'')+fmt(x.gm):'–'},
+ {k:'act',l:'Son 3 gün aktif',r:x=>`${x.act} <small style="color:var(--mut)">(${Math.round(x.act/x.n*100)}%)</small>`},
+ {k:'fire',l:'🔥 Savaşçı',r:x=>x.fire||'–'},
+ {k:'sc',l:'Ort. skor',r:x=>`<span class="sc" style="background:${scCol(x.sc)}">${x.sc}</span>`},
+ {k:'top',l:'En iyi adaylar',c:'l',nosort:1,r:x=>x.top.map(p=>`<button class="chip" data-pk="${esc(key(p))}" title="${esc(p.n)} · skor ${p.sc}">${p.fire?'🔥':''}${esc(p.n)} <small>${p.sc}</small></button>`).join(' ')},
+ {k:'go',l:'',nosort:1,r:x=>`<button class="btn sm" data-go="${esc(x.k)}" data-ga="${esc(x.a)}">Oyuncular →</button>`},
+];
+const AGG=(()=>{const m={};for(const p of P){if(!p.a)continue;const id=p.k+'|'+p.a;const g=m[id]||(m[id]={k:p.k,a:p.a,ps:[],n:0,pw:0,m:0,em:0,kill:0,gm:0,act:0,fire:0,scs:0});g.ps.push(p);g.n++;g.pw+=p.p||0;g.m+=p.m||0;g.em+=p.em||0;g.kill+=p.kill||0;g.gm+=p.gm2||0;g.act+=p.ago<=3?1:0;g.fire+=p.fire;g.scs+=p.sc}
+  return Object.values(m).map(g=>{g.avg=g.pw/g.n;g.sc=Math.round(g.scs/g.n);return g})})();
+const drawAHead=()=>{$('ath').innerHTML='<tr>'+AC.map(c=>`<th class="${(c.c||'').includes('l')?'l':''} ${c.k===aSortK?'s':''}" data-k="${c.k}">${c.l}${c.k===aSortK?(aSortD<0?' ↓':' ↑'):''}</th>`).join('')+'</tr>'};
+function drawAll(){const q=$('aq').value.trim().toLowerCase(),k=$('ak').value,mn=parseFloat($('an').value)||0;
+  AROWS=AGG.filter(g=>(!k||g.k==k)&&g.n>=mn&&(!q||g.a.toLowerCase().includes(q)));
+  AROWS.sort((a,b)=>{const x=a[aSortK],y=b[aSortK];return typeof x==='string'?aSortD*x.localeCompare(y):aSortD*((+x||0)-(+y||0))});
+  const pages=Math.max(1,Math.ceil(AROWS.length/PS));aPage=Math.min(aPage,pages-1);drawAHead();
+  $('acnt').textContent=`${AROWS.length.toLocaleString()} ittifak · ${AROWS.reduce((a,g)=>a+g.n,0).toLocaleString()} oyuncu`;
+  $('atb').innerHTML=AROWS.slice(aPage*PS,aPage*PS+PS).map(g=>{g.top=g.ps.filter(p=>!IG.has(key(p))).sort((a,b)=>b.sc-a.sc).slice(0,3);return '<tr>'+AC.map(c=>`<td class="${c.c||''}">${c.r(g)}</td>`).join('')+'</tr>'}).join('')||`<tr><td class="l" colspan="${AC.length}">Bu filtrelere uyan ittifak yok.</td></tr>`;
+  $('apgi').textContent=`Sayfa ${aPage+1} / ${pages}`;$('aprev').disabled=aPage===0;$('anext').disabled=aPage>=pages-1}
+$('ath').addEventListener('click',e=>{const t=e.target.closest('th');if(!t)return;const c=AC.find(c=>c.k===t.dataset.k);if(!c||c.nosort)return;if(aSortK===c.k)aSortD=-aSortD;else{aSortK=c.k;aSortD=(c.k==='a'||c.k==='k')?1:-1}aPage=0;drawAll()});
+$('atb').addEventListener('click',e=>{const c=e.target.closest('[data-pk]');if(c){const p=PK[c.dataset.pk];if(p)open(p);return}
+  const g=e.target.closest('[data-go]');if(g){['q','fp','fpx','fm','fkl','fr','frx'].forEach(i=>$(i).value='');$('fk').value=g.dataset.go;$('q').value=g.dataset.ga;page=0;location.hash='';window.scrollTo(0,0)}});
+let atm;$('aq').addEventListener('input',()=>{clearTimeout(atm);atm=setTimeout(()=>{aPage=0;drawAll()},200)});$('an').addEventListener('input',()=>{aPage=0;drawAll()});$('ak').addEventListener('change',()=>{aPage=0;drawAll()});
+$('aprev').onclick=()=>{aPage--;drawAll()};$('anext').onclick=()=>{aPage++;drawAll()};
+
+// ---------- migration board ----------
+const MCOL=[['sent','Mesaj atıldı'],['talk','Görüşülüyor'],['done','Tamamlandı'],['no','Reddedildi']];
+const since=t=>{if(!t)return'';const d=Math.floor((Date.now()-Date.parse(t))/864e5);return d<1?'bugün':d===1?'1 gündür':d+' gündür'};
+function drawMig(){const q=$('mq').value.trim().toLowerCase(),k=$('mk').value,as=$('mas').value;
+  const list=Object.keys(ST).filter(kk=>MIG.includes(ST[kk])).map(kk=>PK[kk]||{stub:1,k:kk.split(':')[0],id:kk.split(':').slice(1).join(':'),n:'(şu an taranan verilerde yok)',a:'',sc:0,p:0,m:0,kill:0,fire:0})
+    .filter(p=>{const kk=key(p),a=AS[kk]||'',nt=(NT[kk]||'').toLowerCase();return(!k||p.k==k)&&(!as||(as==='me'?a===api.me:as==='none'?!a:a===as))&&(!q||String(p.n).toLowerCase().includes(q)||String(p.id)===q||String(p.a||'').toLowerCase().includes(q)||nt.includes(q))})
+    .sort((a,b)=>String(SA[key(b)]||'').localeCompare(String(SA[key(a)]||'')));
+  $('kb').innerHTML=MCOL.map(([c,l])=>{const cs=list.filter(p=>ST[key(p)]===c);return `<div class="kcol c-${c}" data-col="${c}"><h3>${l}<span>${cs.length}</span></h3>${cs.map(p=>{const kk=key(p),m=api.meta(kk);return `<div class="card c-${c}" draggable="true" data-k="${esc(kk)}">
+      <div class="t"><b>${p.fire?'<span class="fire" title="Aktif savaşçı">🔥</span>':''}${esc(p.n)}</b>${p.stub?'':`<span class="sc" style="background:${scCol(p.sc)}">${p.sc}</span>`}</div>
+      <div class="m">ID ${esc(p.id)} · #${esc(p.k)}${p.a?' · '+esc(p.a):''}</div>
+      ${p.stub?'':`<div class="s">${fmt(p.p)} güç · ${fmt(p.m)} merit · ${fmt(p.kill)} kill</div>`}
+      <div class="c">${stSel(kk,ST[kk])}${asSel(kk,AS[kk]||'')}</div>
+      ${NT[kk]?`<div class="nt">${esc(NT[kk].slice(0,140))}</div>`:''}
+      <div class="ag">${SA[kk]?'Bu aşamada '+since(SA[kk]):''}${m&&m.by?' · '+esc(memName(m.by)):''}</div></div>`}).join('')||'<div class="kempty">Bu sütunda oyuncu yok.</div>'}</div>`}).join('');
+  mgCount()}
+const kb=$('kb');let dragK=null;
+kb.addEventListener('dragstart',e=>{const c=e.target.closest('.card');if(!c)return;dragK=c.dataset.k;c.classList.add('drag');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',dragK)});
+kb.addEventListener('dragend',e=>{const c=e.target.closest('.card');if(c)c.classList.remove('drag');kb.querySelectorAll('.over').forEach(x=>x.classList.remove('over'))});
+kb.addEventListener('dragover',e=>{const col=e.target.closest('.kcol');if(!col||!dragK)return;e.preventDefault();kb.querySelectorAll('.over').forEach(x=>x!==col&&x.classList.remove('over'));col.classList.add('over')});
+kb.addEventListener('drop',e=>{const col=e.target.closest('.kcol');if(!col||!dragK)return;e.preventDefault();const k=dragK;dragK=null;if(ST[k]!==col.dataset.col){setSt(k,col.dataset.col);P.forEach(p=>p.st=stOf(p))}drawMig()});
+kb.addEventListener('change',e=>{const a=e.target.closest('.assel');if(a){setAs(a.dataset.as,a.value);drawMig();return}const s=e.target.closest('.stsel');if(s){setSt(s.dataset.st,s.value);P.forEach(p=>p.st=stOf(p));drawMig()}});
+kb.addEventListener('click',e=>{if(e.target.closest('select'))return;const c=e.target.closest('.card');if(!c)return;const p=PK[c.dataset.k];if(p)open(p)});
+let mtm;$('mq').addEventListener('input',()=>{clearTimeout(mtm);mtm=setTimeout(drawMig,200)});['mk','mas'].forEach(id=>$(id).addEventListener('change',drawMig));
+{const ms=api.members;['fas','mas'].forEach(id=>{const sel=$(id);ms.forEach(m=>{const o=document.createElement('option');o.value=m;o.textContent=memName(m);sel.appendChild(o)})});if(!api.v2)['fas','mas'].forEach(id=>$(id).closest('label').hidden=true)}
+
+// ---------- pages ----------
+const VIEWS={players:['vp1','vp2'],alliances:['va'],migration:['vm']};let view='players';
+const refreshView=()=>view==='alliances'?drawAll():view==='migration'?drawMig():apply();
+function route(){const h=location.hash.slice(1);view=h==='ittifaklar'?'alliances':h==='migration'?'migration':'players';
+  Object.entries(VIEWS).forEach(([v,ids])=>ids.forEach(id=>$(id).hidden=v!==view));document.querySelectorAll('#tabs a').forEach(a=>{const on=a.dataset.v===view;a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});refreshView()}
+window.addEventListener('hashchange',route);
+route();
+api.refresh=()=>{if(ov.classList.contains('open'))dirty=true;else refreshView()};
 }
 </script>
 </body>
