@@ -272,13 +272,19 @@ td.nt{max-width:200px;overflow:hidden;text-overflow:ellipsis;color:var(--mut);fo
       <h3>Takip edilen krallıklar (<span id="kcount">0</span>)</h3>
       <ul class="lst" id="klist"></ul>
       <form class="tf" id="kadd"><input id="kno" type="number" min="1" placeholder="Krallık no" required style="flex:0 1 120px"><input id="kurl" placeholder="DragonStats dashboard linki" required><button class="btn" type="submit">Krallık ekle</button></form>
-      <p class="note">Yeni eklenen krallık bir sonraki gece taramasında (21:00) gelir.</p>
+      <p class="note">Yeni eklenen krallık bir sonraki yerel taramada gelir (listeyi yeniden indir).</p>
     </div>
   </div>
   <div id="dsc" hidden style="margin-top:22px;max-width:720px">
     <h3 style="margin:0 0 10px;font-size:17px">Discord bildirimi</h3>
     <form class="tf" id="dscf"><input id="dscu" type="url" placeholder="https://discord.com/api/webhooks/..." aria-label="Discord webhook linki"><button class="btn" type="submit">Kaydet</button></form>
     <p class="note" id="dscs">Discord'da kanal ayarları → Entegrasyonlar → Webhook'lar → Yeni Webhook → Webhook URL'sini kopyala, buraya yapıştır. Her gece taramadan sonra o kanala yeni adaylar gönderilir. Boş bırakıp kaydedersen bildirim kapanır.</p>
+  </div>
+  <div id="loc" style="margin-top:22px;max-width:720px">
+    <h3 style="margin:0 0 10px;font-size:17px">Yerel tarama</h3>
+    <div class="tf"><button class="btn on" id="upb" type="button">Tarama dosyasını yükle</button><button class="btn" id="kdl" type="button">Krallık listesini indir</button><input id="upf" type="file" accept=".json,application/json" hidden></div>
+    <p class="note">DragonStats verilerini GitHub sunucularına göndermiyor, bu yüzden tarama senin bilgisayarında yapılıyor: 1) "Krallık listesini indir" (liste değişince bir kez yeter). 2) Depodaki <b>local\tara.cmd</b> dosyasına çift tıkla; bitince İndirilenler klasörüne <b>etrn-tarama-…json</b> yazar. 3) "Tarama dosyasını yükle" ile o dosyayı seç. Geçmiş, 7 günlük artışlar ve Discord bildirimi otomatik taramadaki gibi işlenir.</p>
+    <pre id="uplog" class="note" hidden style="white-space:pre-wrap;max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:10px"></pre>
   </div>
   <p class="note" id="runinfo" style="margin-top:18px"></p>
   <p class="note">Giriş yapan: <b id="meis"></b> <button class="btn" id="logout" style="margin-inline-start:8px">Çıkış yap</button></p>
@@ -343,12 +349,34 @@ async function teamPanel(){
   $('mcount').textContent=ms.length;$('kcount').textContent=KDS.length;$('meis').textContent=me;
   $('mlist').innerHTML=ms.map(x=>`<li>${esc(x.email)}${x.email===me?'':`<button data-rm="${esc(x.email)}" title="Takımdan çıkar" aria-label="Takımdan çıkar">✕</button>`}</li>`).join('');
   $('klist').innerHTML=KDS.map(x=>`<li><a href="https://dragonstats.com/dashboard/${esc(x.dashboard_id)}#players" target="_blank" rel="noopener">#${esc(x.kingdom)}</a><button data-rk="${esc(x.kingdom)}" title="Listeden çıkar" aria-label="Listeden çıkar">✕</button></li>`).join('');
-  const run=(r.data||[])[0];$('runinfo').textContent=run?`Son otomatik tarama: ${new Date(run.finished_at).toLocaleString()} · ${run.ok} krallık kaydedildi${run.failed?' · başarısız: '+run.failed:''}.`:'Henüz otomatik tarama çalışmadı.';
+  const run=(r.data||[])[0];$('runinfo').textContent=run?`Son tarama: ${new Date(run.finished_at).toLocaleString()} · ${run.ok} krallık kaydedildi${run.failed?' · başarısız: '+run.failed:''}.`:'Henüz tarama yüklenmedi.';
 }
+$('kdl').addEventListener('click',()=>{
+  if(!KDS.length)return toast('Listede krallık yok');
+  const b=new Blob([JSON.stringify(KDS.map(x=>({kingdom:x.kingdom,dashboard_id:x.dashboard_id})),null,1)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='kingdoms.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)});
+$('upb').addEventListener('click',()=>$('upf').click());
+$('upf').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  const lg=$('uplog');lg.hidden=false;lg.textContent='';const log=m=>{lg.textContent+=m+'\n';lg.scrollTop=lg.scrollHeight};
+  let d;try{d=JSON.parse(await f.text())}catch(err){return log('Dosya okunamadı: JSON değil.')}
+  let core;try{core=await import('./board-core.mjs')}catch(err){return log('board-core.mjs yüklenemedi: '+err.message)}
+  const bad=core.checkScanFile(d);if(bad)return log(bad);
+  const kset=new Set(KDS.map(x=>x.kingdom)),extra=d.results.filter(r=>!kset.has(r.kingdom)).map(r=>r.kingdom);
+  if(extra.length){log('Listede olmayan krallıklar atlandı: '+extra.join(', '));d.results=d.results.filter(r=>kset.has(r.kingdom))}
+  if(!d.results.length)return log('Kaydedilecek krallık yok.');
+  $('upb').disabled=true;log(`${f.name}: ${d.results.length} krallık kaydediliyor…`);
+  try{
+    const {ok}=await core.ingest(sb,d,{log,boardUrl:location.origin+location.pathname});
+    if(ok){log('Tamam. Sayfa yenileniyor…');setTimeout(()=>location.reload(),3000)}
+    else if(/row-level security|permission denied/i.test(lg.textContent))log('Kaydetme izni yok: Supabase SQL Editor\'da sql/3-yerel-tarama-yukleme.sql dosyasını bir kez çalıştırın.');
+  }catch(err){log('Olmadı: '+((err&&err.message)||err))}
+  finally{$('upb').disabled=false}
+});
 $('mlist').addEventListener('click',async e=>{const b=e.target.closest('[data-rm]');if(!b)return;const {error}=await sb.from('members').delete().eq('email',b.dataset.rm);if(error)return toast('Olmadı: '+error.message);toast('Üye çıkarıldı');teamPanel()});
 $('klist').addEventListener('click',async e=>{const b=e.target.closest('[data-rk]');if(!b)return;const {error}=await sb.from('kingdoms').delete().eq('kingdom',+b.dataset.rk);if(error)return toast('Olmadı: '+error.message);toast('Krallık listeden çıkarıldı');teamPanel()});
 $('madd').addEventListener('submit',async e=>{e.preventDefault();const em=$('mem').value.trim().toLowerCase();const {error}=await sb.from('members').upsert({email:em,added_by:me});if(error)return toast('Olmadı: '+error.message);$('mem').value='';toast(em+' takıma eklendi');teamPanel()});
-$('kadd').addEventListener('submit',async e=>{e.preventDefault();const m=$('kurl').value.match(/dashboard\/([a-z0-9]+)/i);if(!m)return toast('Link şöyle olmalı: https://dragonstats.com/dashboard/...');const {error}=await sb.from('kingdoms').upsert({kingdom:+$('kno').value,dashboard_id:m[1]});if(error)return toast('Olmadı: '+error.message);$('kno').value='';$('kurl').value='';toast('Krallık eklendi, bu gece taranacak');teamPanel()});
+$('kadd').addEventListener('submit',async e=>{e.preventDefault();const m=$('kurl').value.match(/dashboard\/([a-z0-9]+)/i);if(!m)return toast('Link şöyle olmalı: https://dragonstats.com/dashboard/...');const {error}=await sb.from('kingdoms').upsert({kingdom:+$('kno').value,dashboard_id:m[1]});if(error)return toast('Olmadı: '+error.message);$('kno').value='';$('kurl').value='';toast('Krallık eklendi; listeyi yeniden indirip tarayın');teamPanel()});
 
 async function discordPanel(){const {data,error}=await sb.from('app_settings').select('value,updated_by,updated_at').eq('key','discord_webhook').maybeSingle();if(error)return;$('dsc').hidden=false;
   const v=(data&&data.value)||'';$('dscu').value=v?v.replace(/\/[^/]+$/,'/••••••'):'';$('dscu').dataset.masked=v?'1':'';if(data&&data.updated_by&&v)$('dscs').firstChild.textContent=`Bildirim açık (kaydeden: ${data.updated_by}). Değiştirmek için yeni linki yapıştır; kapatmak için boş bırakıp kaydet. `}

@@ -1,0 +1,9 @@
+{
+  "name": "etrn-local-scan",
+  "private": true,
+  "type": "module",
+  "description": "Runs the Recruit Board scan on your own PC and writes a file to upload on the site.",
+  "dependencies": {
+    "playwright": "1.48.2"
+  }
+}
