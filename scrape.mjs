@@ -13,6 +13,7 @@ const BOARD_URL = process.env.BOARD_URL || (GR.length === 2 ? `https://${GR[0].t
 if (!URL || !KEY) { console.error('Missing SUPABASE_URL or SUPABASE_SERVICE_KEY secret.'); process.exit(1); }
 const sb = createClient(URL, KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+let shotTaken = false; // screenshot of the first failed page, uploaded by the workflow
 const GAIN_DAYS = 7, KEEP_DAYS = 120;
 
 // Row layout (must match FIELDS in index.html): ... 7 merits, 9 enemy merits, 17 kills, 18 dead, 19 healed,
@@ -62,8 +63,13 @@ async function scrapeOne(page, kingdom, id) {
     const r = await page.evaluate(EXTRACT, Date.now() - t0).catch(() => null);
     if (r && r.n) return r;
   }
-  const seen = await page.evaluate(() => ({ title: document.title, tables: document.querySelectorAll('table').length, text: document.body.innerText.slice(0, 120).replace(/\s+/g, ' ') })).catch(() => ({}));
-  throw new Error(`player table did not load (page: "${seen.title}", tables: ${seen.tables}, text: "${seen.text}")`);
+  const seen = await page.evaluate(() => {
+    const main = document.querySelector('main') || document.body;
+    return { url: location.href, title: document.title, tables: document.querySelectorAll('table').length,
+      players: !!document.getElementById('players'), text: main.innerText.replace(/\s+/g, ' ').slice(0, 600) };
+  }).catch(() => ({}));
+  if (!shotTaken) { shotTaken = true; await page.screenshot({ path: 'failure.png', fullPage: false }).catch(() => {}); }
+  throw new Error(`player table did not load (url: ${seen.url}, page: "${seen.title}", tables: ${seen.tables}, #players section: ${seen.players}, main text: "${seen.text}")`);
 }
 
 const dayOf = iso => iso.slice(0, 10);
@@ -131,6 +137,7 @@ for (const { kingdom, dashboard_id } of kds) {
     }
   }
   if (!done) failed.push(kingdom);
+  if (ok === 0 && failed.length >= 3) { console.log('First 3 kingdoms all failed; stopping early. See failure.png in the run artifacts.'); break; }
   await sleep(1500); // be gentle with DragonStats
 }
 
