@@ -1,0 +1,43 @@
+name: Nightly scrape
+
+on:
+  schedule:
+    - cron: '0 18 * * *'   # every day 18:00 UTC = 21:00 Turkey time
+  workflow_dispatch:        # adds a "Run workflow" button for running it by hand
+
+permissions:
+  contents: write
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install browser and tools
+        run: |
+          npm install --no-save --no-package-lock playwright@1.48.2 @supabase/supabase-js@2.50.0
+          npx playwright install --with-deps chromium
+
+      - name: Scrape DragonStats into Supabase
+        run: node scrape.mjs
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+
+      # GitHub pauses nightly schedules in repos with no activity for 60 days.
+      # This small commit after each run keeps the schedule alive.
+      - name: Keep the schedule alive
+        if: always()
+        run: |
+          date -u > last-run.txt
+          git config user.name "recruit-board-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add last-run.txt
+          git commit -m "Nightly scrape $(date -u +%F)" || true
+          git push || true
