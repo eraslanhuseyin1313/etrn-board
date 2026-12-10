@@ -7,7 +7,8 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="claude:search" content="A recruitment scouting board for Call of Dragons players collected from DragonStats kingdom dashboards. Filter, sort and score every scanned player by power, merits, kills, deaths, heals and recent activity, then build a shortlist. Crimson and ink war-ledger styling with a power-versus-merits scatter chart and a large sortable table.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script>try{const t=localStorage.getItem("etrn-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <style>
 /* VOICE: a war-council scouting ledger — terse, numeric, decisive.
    IDEA: the recruiting officer's muster roll, every banner in the realm on one sheet.
@@ -70,12 +71,17 @@ button,input,select{font:inherit;font-size:16px;color:inherit}
 .alert{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;border:1px solid #d89a00;background:var(--hi);border-radius:10px;padding:10px 14px;margin:0 0 12px;font-size:15px}
 .fire{font-size:14px;margin-inline-end:4px}
 </style>
-<header class="mast band">
+<header class="appbar">
+  <a class="brand" href="#" aria-label="ETRN Recruit Board home"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 28 6v9c0 7.4-5 12.6-12 15C9 27.6 4 22.4 4 15V6z" fill="var(--crim)"/><path d="M11 10h10v2.6h-7v2.6h6v2.6h-6v2.6h7V23H11z" fill="#fff"/></svg><b>ETRN</b><small>Recruit Board</small></a>
+  <nav class="tabs" id="tabs" aria-label="Pages"><a href="#" data-v="players" class="on">Players</a><a href="#alliances" data-v="alliances">Alliances</a><a href="#migration" data-v="migration">Migration Board <span class="bd" id="mgc">0</span></a></nav>
+  <div class="ab-r"><span class="ab-me" id="abme"></span><button class="ab-ic" id="thm" type="button" aria-label="Switch light or dark theme" title="Switch theme">◐</button></div>
+</header>
+<section class="mast band">
+  <div class="eyebrow"><i></i>Live recruiting intel</div>
   <h1 id="ttl">Recruit Board</h1>
   <p id="sub">Every player from your DragonStats kingdom list, scored for recruiting. Data loads below.</p>
   <div class="kpis" id="kpis"></div>
-  <nav class="tabs" id="tabs" aria-label="Pages"><a href="#" data-v="players" class="on">Players</a><a href="#alliances" data-v="alliances">Alliances</a><a href="#migration" data-v="migration">Migration Board <span class="bd" id="mgc">0</span></a></nav>
-</header>
+</section>
 <p class="alert band" id="v2warn" style="margin:0;border-radius:0" hidden><span><b>One setup step left for the new features:</b> run <b>2-yeni-ozellikler.sql</b> in the Supabase SQL Editor. Until then, assignment, saved filters and the history chart are off.</span></p>
 
 <style>
@@ -306,6 +312,132 @@ td.nt{max-width:200px;overflow:hidden;text-overflow:ellipsis;color:var(--mut);fo
 <div class="ov" id="ov"><div class="pn" id="pn" role="dialog" aria-modal="true"></div></div>
 
 </div>
+<style id="theme">
+/* ===== ETRN design system: dark-first command-center dashboard ===== */
+:root{color-scheme:dark;
+  --bg:light-dark(#f5f6f8,#0a0c11);--panel:light-dark(#ffffff,#11141b);--panel2:light-dark(#f0f2f5,#171b25);--panel3:light-dark(#e7eaef,#1e2330);
+  --ink:light-dark(#11141b,#e9ebf1);--mut:light-dark(#5b6476,#8a93a8);--line:light-dark(#e2e5eb,#232937);
+  --crim:light-dark(#c62a40,#ef4757);--crimbg:light-dark(#c62a40,#ef4757);--teal:light-dark(#0e8a7d,#2fc5b3);--gold:light-dark(#b7791f,#f5b642);
+  --soft:var(--panel2);--hi:light-dark(#fff6df,rgba(245,182,66,.10));
+  --r:12px;--sh:0 1px 0 rgba(255,255,255,.03) inset,0 8px 24px rgba(0,0,0,.18)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,h3,h4{font-family:Inter,system-ui,sans-serif;letter-spacing:-.01em}
+::selection{background:color-mix(in srgb,var(--crim) 35%,transparent)}
+a{color:var(--teal)}
+.band{padding:22px max(3vw,16px)}
+/* scrollbars */
+*{scrollbar-width:thin;scrollbar-color:var(--panel3) transparent}
+
+/* --- top bar --- */
+.appbar{position:sticky;top:0;z-index:8;display:flex;align-items:center;gap:22px;height:60px;padding:0 max(3vw,16px);
+  background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(12px) saturate(1.4);-webkit-backdrop-filter:blur(12px) saturate(1.4);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);flex:none}
+.brand svg{width:30px;height:30px;display:block}
+.brand b{font-family:Cinzel,Georgia,serif;font-size:19px;letter-spacing:.08em}
+.brand small{color:var(--mut);font-size:12.5px;font-weight:500;border-left:1px solid var(--line);padding-left:10px}
+.appbar .tabs{display:flex;gap:2px;margin:0;flex:1;min-width:0;overflow-x:auto}
+.appbar .tabs a{color:var(--mut);border:0;border-radius:8px;min-height:36px;padding:0 13px;font-size:14px;font-weight:600;background:none;white-space:nowrap}
+.appbar .tabs a:hover{color:var(--ink);background:var(--panel2)}
+.appbar .tabs a.on{color:var(--ink);background:var(--panel2);box-shadow:inset 0 -2px 0 var(--crim)}
+.appbar .tabs .bd,.appbar .tabs a.on .bd{background:var(--crim);color:#fff;font-size:11.5px;font-weight:700;padding:1px 7px}
+.ab-r{display:flex;align-items:center;gap:10px;flex:none}
+.ab-me{color:var(--mut);font-size:12.5px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ab-ic{width:36px;height:36px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;display:grid;place-items:center;font-size:16px}
+.ab-ic:hover{border-color:var(--mut)}
+@media(max-width:760px){.brand small,.ab-me{display:none}.appbar{gap:12px}}
+
+/* --- hero --- */
+.mast{background:radial-gradient(900px 260px at 0% 0%,color-mix(in srgb,var(--crim) 16%,transparent),transparent 70%),radial-gradient(700px 220px at 100% 0%,color-mix(in srgb,var(--teal) 9%,transparent),transparent 70%),var(--bg);color:var(--ink);border-bottom:1px solid var(--line);padding-top:26px;padding-bottom:24px}
+.mast .eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:11.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--crim);margin-bottom:8px}
+.mast .eyebrow i{width:7px;height:7px;border-radius:50%;background:var(--teal);box-shadow:0 0 0 4px color-mix(in srgb,var(--teal) 22%,transparent)}
+.mast h1{font-size:clamp(24px,3vw,34px);font-weight:800;letter-spacing:-.025em}
+.mast p{color:var(--mut);opacity:1;max-width:80ch;margin-top:6px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:20px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;display:flex;flex-direction:column-reverse;gap:6px;position:relative;overflow:hidden;box-shadow:var(--sh)}
+.kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--crim);opacity:.85}
+.kpi:nth-child(2)::before{background:var(--teal)}.kpi:nth-child(3)::before{background:#4f8cff}.kpi:nth-child(4)::before{background:var(--gold)}.kpi:nth-child(5)::before{background:#ff7a3d}.kpi:nth-child(6)::before{background:#a970ff}
+.kpi span{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);opacity:1}
+.kpi b{font-size:26px;font-weight:800;letter-spacing:-.02em}
+
+/* --- cards & sections --- */
+.top{gap:16px}
+.top>div,#team .tgrid>div,#dsc,#loc{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;box-shadow:var(--sh)}
+.top h2,.vh,#team>h2{font-size:17px!important;font-weight:700;margin-bottom:12px!important}
+.vh{font-size:22px!important}
+#team{border-top:0!important}
+#team .tgrid{gap:16px}
+#dsc,#loc{margin-top:16px!important;max-width:none!important}
+.fig{background:var(--panel2);border:1px solid var(--line);border-radius:10px}
+.figcap,.note{color:var(--mut)}
+.note{font-size:12.5px;line-height:1.6}
+
+/* --- controls --- */
+.btn{min-height:36px;padding:0 13px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);font-size:13px;font-weight:600;transition:border-color .15s,background .15s}
+.btn:hover{border-color:color-mix(in srgb,var(--ink) 30%,transparent);background:var(--panel3)}
+.btn.on{background:var(--crim);border-color:var(--crim);color:#fff}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.presets{gap:6px}
+.flt{gap:10px 12px}
+.flt label,.flt3 label{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+.flt input,.flt select,.flt3 input,.flt3 select,.sf select,.sf input,.tf input,.gbox input,.pn textarea{background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--ink);font-size:14px;text-transform:none;letter-spacing:0}
+.flt input,.flt select,.flt3 input,.flt3 select{height:40px}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--crim)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--crim) 20%,transparent)}
+.chk{text-transform:none!important;letter-spacing:0!important;font-size:14px!important;font-weight:500!important;color:var(--ink)!important;min-height:40px}
+.chk input{accent-color:var(--crim)}
+.stsel,.assel{background:var(--bg);border:1px solid var(--line);border-radius:6px;color:var(--ink);height:32px;font-size:13px}
+.alert{background:var(--hi);border:1px solid color-mix(in srgb,var(--gold) 45%,transparent);border-radius:10px;color:var(--ink)}
+#v2warn{border-radius:0;border-left:0;border-right:0}
+
+/* --- tables --- */
+.bar{margin-bottom:12px}.bar .cnt{font-size:13px;color:var(--mut);font-weight:600}
+.tw{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--sh)}
+table{font-size:13.5px}
+th{background:var(--panel2);color:var(--mut);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:11px 10px;border-bottom:1px solid var(--line)}
+th:hover{color:var(--ink)}th.s{color:var(--crim)}
+td{padding:9px 10px;border-bottom:1px solid var(--line)}
+tbody tr:nth-child(even){background:color-mix(in srgb,var(--panel2) 45%,transparent)}
+tbody tr:hover{background:var(--panel2)}
+tbody tr:last-child td{border-bottom:0}
+td.nm b{font-weight:600}
+.sc{border-radius:6px;font-size:12.5px;min-width:34px;padding:3px 6px;box-shadow:inset 0 -1px 0 rgba(0,0,0,.2)}
+.d{font-size:11.5px;font-weight:600}
+.cid{background:var(--panel2);border-color:var(--line);color:var(--mut)}
+.star{color:color-mix(in srgb,var(--mut) 60%,transparent)}.star.on{color:var(--gold)}
+.pg{gap:10px}#pgi,#apgi{color:var(--mut);font-size:13px}
+
+/* --- player panel --- */
+.ov{background:rgba(5,7,10,.6);backdrop-filter:blur(3px)}
+.pn{background:var(--panel);border-left:1px solid var(--line);width:min(600px,100%);padding:24px}
+.pn h3{font-family:Inter,sans-serif;font-weight:800;font-size:24px;letter-spacing:-.02em}
+.pn h4{color:var(--mut);font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin:22px 0 8px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.gr div{border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+.hc{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+
+/* --- alliances & migration --- */
+.flt3{gap:10px 12px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.chip{background:var(--panel2);border-color:var(--line)}
+.kb{gap:12px}
+.kcol{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px}
+.kcol h3{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.kcol h3 span{background:var(--panel2);border-radius:999px;padding:0 9px;font-size:12px;color:var(--ink)}
+.card{background:var(--panel2);border:1px solid var(--line);border-left-width:3px;border-radius:10px}
+.card:hover{border-color:color-mix(in srgb,var(--ink) 25%,transparent);box-shadow:0 6px 18px rgba(0,0,0,.2)}
+
+/* --- team lists --- */
+.lst li{background:var(--panel2);border-color:var(--line)}
+
+/* --- sign-in & loading --- */
+.gate{background:radial-gradient(800px 400px at 50% -10%,color-mix(in srgb,var(--crim) 22%,transparent),transparent 70%),var(--bg)}
+.gbox{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.45)}
+.gbox h1{font-family:Cinzel,Georgia,serif;font-size:28px;color:var(--ink);letter-spacing:.04em}
+.gbox h1::before{content:"";display:block;width:44px;height:44px;margin-bottom:14px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2 28 6v9c0 7.4-5 12.6-12 15C9 27.6 4 22.4 4 15V6z' fill='%23ef4757'/%3E%3Cpath d='M11 10h10v2.6h-7v2.6h6v2.6h-6v2.6h7V23H11z' fill='%23fff'/%3E%3C/svg%3E") center/contain no-repeat}
+.gbox label{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+.toast{background:var(--ink);color:var(--bg);font-weight:600;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.empty{border-color:var(--line);background:var(--panel);color:var(--ink)}
+@media(prefers-reduced-motion:no-preference){.kpi,.tw,.top>div{animation:rise .35s ease both}}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+</style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.50.0/dist/umd/supabase.js"></script>
 <script>
 {
@@ -315,6 +447,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let tt;const toast=m=>{const e=$('toast');e.textContent=m;e.style.display='block';clearTimeout(tt);tt=setTimeout(()=>e.style.display='none',2600)};
 const show=id=>{['gate','loading','app'].forEach(x=>$(x).hidden=x!==id)};
+$('thm').onclick=()=>{const r=document.documentElement,cur=r.dataset.theme||'dark',nx=cur==='light'?'dark':'light';r.dataset.theme=nx;try{localStorage.setItem('etrn-theme',nx)}catch(e){}document.dispatchEvent(new Event('themechange'))};
 if(SUPABASE_URL.startsWith('__')){show('gate');$('gform').hidden=true;$('gmsg').textContent='Site settings missing: the Supabase address and key have not been added to this file.';}
 else{
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -391,7 +524,7 @@ api.addFilter=async(name,obj)=>{const {error}=await sb.from('saved_filters').ins
 api.delFilter=async id=>{const {error}=await sb.from('saved_filters').delete().eq('id',id);if(error)return toast('Could not delete: '+error.message);await loadFilters();toast('Filter deleted')};
 let entered=false;
 async function enter(session){
-  if(entered||!session)return;entered=true;me=(session.user.email||'').toLowerCase();api.me=me;
+  if(entered||!session)return;entered=true;me=(session.user.email||'').toLowerCase();api.me=me;$('abme').textContent=me;
   show('loading');$('lmsg').textContent='Checking team membership…';
   const {data:ok,error}=await sb.rpc('claim_first_member');
   if(error||!ok){entered=false;show('gate');$('gform').hidden=true;$('gout').hidden=false;$('gmsg').textContent='';gerr(error?trErr(error):`${me} is not on the team yet. Ask a team member to add you under "Team members" at the bottom of the site, then sign in again.`);return}
@@ -444,7 +577,7 @@ const scCol=s=>`hsl(${Math.round(200-200*s/100)} ${40+s/2.5}% ${s>60?42:48}%)`;
 
 // header
 const kds=Object.keys(D.kd).sort((a,b)=>a-b);
-document.getElementById('ttl').textContent=`Recruit Board · ${kds.length} kingdoms`;
+document.getElementById('ttl').textContent=`Recruiting overview · ${kds.length} kingdoms`;
 const dates=kds.map(k=>D.kd[k].at).sort();
 document.getElementById('sub').textContent=`${P.length.toLocaleString()} Call of Dragons players from your DragonStats kingdom list, scored for recruiting. Latest scans ${dates[0].slice(0,10)} to ${dates[dates.length-1].slice(0,10)}.`;
 const act3=P.filter(p=>p.ago<=3).length, big=P.filter(p=>p.p>=100e6).length;
@@ -604,7 +737,7 @@ const near=e=>{const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clien
 cv.addEventListener('mousemove',e=>{const{b,mx,my}=near(e);if(!b){tip.style.display='none';return}const p=b[2];tip.textContent=`${p.n} · #${p.k} · ${fmt(p.p)} power · ${fmt(p.m)} merits · score ${p.sc}`;tip.style.display='block';tip.style.left=Math.min(mx+12,fig.clientWidth-tip.offsetWidth-4)+'px';tip.style.top=(my+12)+'px'});
 cv.addEventListener('mouseleave',()=>tip.style.display='none');
 cv.addEventListener('click',e=>{const{b}=near(e);if(b)open(b[2])});
-const ro=new ResizeObserver(()=>drawMap());ro.observe(fig);
+const ro=new ResizeObserver(()=>drawMap());ro.observe(fig);document.addEventListener('themechange',()=>drawMap());
 
 // ---------- history chart (player panel) ----------
 let histTok=0;
