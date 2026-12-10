@@ -288,8 +288,8 @@ td.nt{max-width:200px;overflow:hidden;text-overflow:ellipsis;color:var(--mut);fo
   </div>
   <div id="loc" style="margin-top:22px;max-width:720px">
     <h3 style="margin:0 0 10px;font-size:17px">Yerel tarama</h3>
-    <div class="tf"><button class="btn on" id="upb" type="button">Tarama dosyasını yükle</button><button class="btn" id="kdl" type="button">Krallık listesini indir</button><input id="upf" type="file" accept=".json,application/json" hidden></div>
-    <p class="note">DragonStats verilerini GitHub sunucularına göndermiyor, bu yüzden tarama senin bilgisayarında yapılıyor: 1) "Krallık listesini indir" (liste değişince bir kez yeter). 2) Depodaki <b>local\tara.cmd</b> dosyasına çift tıkla; bitince İndirilenler klasörüne <b>etrn-tarama-…json</b> yazar. 3) "Tarama dosyasını yükle" ile o dosyayı seç. Geçmiş, 7 günlük artışlar ve Discord bildirimi otomatik taramadaki gibi işlenir.</p>
+    <div class="tf"><button class="btn on" id="stb" type="button">Bekleyen taramayı işle</button><button class="btn" id="upb" type="button">Tarama dosyasını yükle</button><button class="btn" id="kdl" type="button">Krallık listesini indir</button><input id="upf" type="file" accept=".json,application/json" hidden></div>
+    <p class="note">DragonStats otomatik tarayıcılara veri vermiyor, bu yüzden tarama Claude masaüstü uygulamasının tarayıcı panelinde yapılıyor. Claude'a <b>"dragonstats tara"</b> de; tarama bitince buradaki <b>"Bekleyen taramayı işle"</b> butonuna bas. Geçmiş, 7 günlük artışlar ve Discord bildirimi her zamanki gibi işlenir. Elinde bir tarama dosyası varsa "Tarama dosyasını yükle" ile de yükleyebilirsin.</p>
     <pre id="uplog" class="note" hidden style="white-space:pre-wrap;max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:10px"></pre>
   </div>
   <p class="note" id="runinfo" style="margin-top:18px"></p>
@@ -489,22 +489,41 @@ $('kdl').addEventListener('click',()=>{
   const b=new Blob([JSON.stringify(KDS.map(x=>({kingdom:x.kingdom,dashboard_id:x.dashboard_id})),null,1)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='kingdoms.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)});
 $('upb').addEventListener('click',()=>$('upf').click());
-$('upf').addEventListener('change',async e=>{
-  const f=e.target.files[0];e.target.value='';if(!f)return;
-  const lg=$('uplog');lg.hidden=false;lg.textContent='';const log=m=>{lg.textContent+=m+'\n';lg.scrollTop=lg.scrollHeight};
-  let d;try{d=JSON.parse(await f.text())}catch(err){return log('Dosya okunamadı: JSON değil.')}
+const upLog=()=>{const lg=$('uplog');lg.hidden=false;lg.textContent='';return m=>{lg.textContent+=m+'\n';lg.scrollTop=lg.scrollHeight}};
+// Saves a scan (from a file or from the pane's waiting area). after() runs once it saved at least one kingdom.
+async function saveScan(d,label,log,after){
   let core;try{core=await import('./board-core.mjs')}catch(err){return log('board-core.mjs yüklenemedi: '+err.message)}
   const bad=core.checkScanFile(d);if(bad)return log(bad);
   const kset=new Set(KDS.map(x=>x.kingdom)),extra=d.results.filter(r=>!kset.has(r.kingdom)).map(r=>r.kingdom);
   if(extra.length){log('Listede olmayan krallıklar atlandı: '+extra.join(', '));d.results=d.results.filter(r=>kset.has(r.kingdom))}
   if(!d.results.length)return log('Kaydedilecek krallık yok.');
-  $('upb').disabled=true;log(`${f.name}: ${d.results.length} krallık kaydediliyor…`);
+  $('upb').disabled=$('stb').disabled=true;log(`${label}: ${d.results.length} krallık kaydediliyor…`);
   try{
     const {ok}=await core.ingest(sb,d,{log,boardUrl:location.origin+location.pathname});
-    if(ok){log('Tamam. Sayfa yenileniyor…');setTimeout(()=>location.reload(),3000)}
-    else if(/row-level security|permission denied/i.test(lg.textContent))log('Kaydetme izni yok: Supabase SQL Editor\'da sql/3-yerel-tarama-yukleme.sql dosyasını bir kez çalıştırın.');
+    if(ok){if(after)await after();log('Tamam. Sayfa yenileniyor…');setTimeout(()=>location.reload(),3000)}
+    else if(/row-level security|permission denied/i.test($('uplog').textContent))log('Kaydetme izni yok: Supabase SQL Editor\'da sql/3-yerel-tarama-yukleme.sql dosyasını bir kez çalıştırın.');
   }catch(err){log('Olmadı: '+((err&&err.message)||err))}
-  finally{$('upb').disabled=false}
+  finally{$('upb').disabled=$('stb').disabled=false}
+}
+$('upf').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  const log=upLog();
+  let d;try{d=JSON.parse(await f.text())}catch(err){return log('Dosya okunamadı: JSON değil.')}
+  await saveScan(d,f.name,log);
+});
+// Scans taken in the Claude app's browser pane wait in scan_staging until this button saves them.
+$('stb').addEventListener('click',async()=>{
+  const log=upLog();log('Bekleyen tarama aranıyor…');
+  const rows=[];
+  for(let i=0;;i+=20){const {data,error}=await sb.from('scan_staging').select('run_id,kingdom,payload,created_at').order('created_at').range(i,i+19);
+    if(error)return log(/scan_staging/.test(error.message)?'Bekleme alanı kurulu değil: sql/4-panel-tarama-bekleme.sql bir kez çalıştırılmalı.':'Okunamadı: '+error.message);
+    rows.push(...data);if(data.length<20)break}
+  if(!rows.length)return log('Bekleyen tarama yok. Önce Claude uygulamasında taramayı yaptır.');
+  const runs=[...new Set(rows.map(r=>r.run_id))];const run=runs[runs.length-1];
+  if(runs.length>1)log(`${runs.length} tarama bekliyor; en yenisi (${run}) işleniyor, eskiler silinecek.`);
+  const mine=rows.filter(r=>r.run_id===run);
+  const d={format:'etrn-scan',version:1,started_at:mine[0].created_at,finished_at:mine[mine.length-1].created_at,results:mine.map(r=>r.payload),failed:[]};
+  await saveScan(d,'Panel taraması '+run,log,async()=>{const {error}=await sb.from('scan_staging').delete().in('run_id',runs);if(error)log('Bekleme alanı temizlenemedi: '+error.message)});
 });
 $('mlist').addEventListener('click',async e=>{const b=e.target.closest('[data-rm]');if(!b)return;const {error}=await sb.from('members').delete().eq('email',b.dataset.rm);if(error)return toast('Failed: '+error.message);toast('Member removed');teamPanel()});
 $('klist').addEventListener('click',async e=>{const b=e.target.closest('[data-rk]');if(!b)return;const {error}=await sb.from('kingdoms').delete().eq('kingdom',+b.dataset.rk);if(error)return toast('Failed: '+error.message);toast('Kingdom removed from the list');teamPanel()});
