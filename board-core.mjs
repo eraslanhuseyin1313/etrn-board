@@ -149,10 +149,10 @@ async function postDiscord(sb, { ok, failed, ALL, ref, log, webhook, boardUrl })
   if (!/^https:\/\/(discord|discordapp)\.com\/api\/webhooks\//.test(WEBHOOK)) { log('Discord: no webhook link set on the site, skipped.'); return; }
   if (!ALL.length) return;
   const P = ALL.map(({ row, gainDays }) => ({
-    k: row[0], id: row[1], n: String(row[2] ?? ''), a: String(row[3] ?? ''), p: row[5] || 0, m: row[7] || 0, em: row[9] || 0, kill: row[17] || 0,
+    k: row[0], id: row[1], n: String(row[2] ?? ''), a: String(row[3] ?? ''), p: row[5] || 0, tp: row[6] || 0, m: row[7] || 0, em: row[9] || 0, kill: row[17] || 0,
     ll: row[I.ll], gm: row[52] ?? row[48], gk: row[53] ?? row[49], gd: gainDays || 1,
   }));
-  P.forEach(p => { p.ago = p.ll ? (ref - p.ll) / 864e5 : 999; p.mp = p.p > 0 ? p.em / p.p * 100 : 0; });
+  P.forEach(p => { p.ago = p.ll ? (ref - p.ll) / 864e5 : 999; const peak = Math.max(p.tp, p.p); /* enemy merits vs peak power */ p.mp = peak > 0 ? p.em / peak * 100 : 0; });
   const pct = key => { const v = P.map(p => p[key] || 0).sort((a, b) => a - b), n = v.length; return x => { let lo = 0, hi = n; while (lo < hi) { const m = (lo + hi) >> 1; if (v[m] < (x || 0)) lo = m + 1; else hi = m; } return lo / n; }; };
   const pm = pct('m'), pk = pct('kill'), pp = pct('p'), pr = pct('mp'), pe = pct('em'), pgm = pct('gm'), pgk = pct('gk');
   P.forEach(p => {
