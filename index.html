@@ -73,7 +73,7 @@ button,input,select{font:inherit;font-size:16px;color:inherit}
 </style>
 <header class="appbar">
   <a class="brand" href="#" aria-label="ETRN Recruit Board home"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 28 6v9c0 7.4-5 12.6-12 15C9 27.6 4 22.4 4 15V6z" fill="var(--crim)"/><path d="M11 10h10v2.6h-7v2.6h6v2.6h-6v2.6h7V23H11z" fill="#fff"/></svg><b>ETRN</b><small>Recruit Board</small></a>
-  <nav class="tabs" id="tabs" aria-label="Pages"><a href="#" data-v="players" class="on">Players</a><a href="#alliances" data-v="alliances">Alliances</a><a href="#migration" data-v="migration">Migration Board <span class="bd" id="mgc">0</span></a></nav>
+  <nav class="tabs" id="tabs" aria-label="Pages"><a href="#" data-v="players" class="on">Players</a><a href="#alliances" data-v="alliances">Alliances</a><a href="#health" data-v="health">Kingdom Health <span class="bd" id="hbd" hidden>0</span></a><a href="#migration" data-v="migration">Migration Board <span class="bd" id="mgc">0</span></a></nav>
   <div class="ab-r"><span class="ab-me" id="abme"></span><button class="ab-ic" id="thm" type="button" aria-label="Switch light or dark theme" title="Switch theme">◐</button></div>
 </header>
 <section class="mast band">
@@ -251,6 +251,42 @@ td.nt{max-width:200px;overflow:hidden;text-overflow:ellipsis;color:var(--mut);fo
     <label>Assigned to<select id="mas"><option value="">Anyone</option><option value="me">Assigned to me</option><option value="none">Unassigned</option></select></label>
   </div>
   <div class="kb" id="kb"></div>
+</section>
+<style>
+.hh{margin:24px 0 10px;font-size:17px}.hh small{color:var(--mut);font-weight:500}
+.hal{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}
+.hal .hl{font-size:13px;color:var(--mut)}
+.hchip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:13px;cursor:pointer;min-height:34px;background:var(--panel2,var(--bg))}
+.hchip.on{border-color:var(--crim);box-shadow:inset 0 0 0 1px var(--crim)}
+.hchip input{width:16px;height:16px;margin:0}
+.iss{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;margin:1px 3px 1px 0;white-space:nowrap}
+.iss.b{background:#c0392b;color:#fff}.iss.w{background:#e0a100;color:#1a1a1a}.iss.ok{background:transparent;color:var(--mut);border:1px solid var(--line)}
+.htop{display:flex;flex-wrap:wrap;gap:8px}
+#vk .kpis{margin:6px 0 4px}
+#vk td.l button.lnk{background:none;border:0;padding:0;color:var(--ink);font:inherit;font-weight:700;cursor:pointer;text-align:left}
+#vk td.l button.lnk:hover{color:var(--crim);text-decoration:underline}
+</style>
+<section class="band" id="vk" hidden>
+  <h2 class="vh">Kingdom Health</h2>
+  <p class="note">Your own kingdom and alliances at a glance, and the members who are slipping. Pick your kingdom and tick your alliances, then press "Save for the team" so everyone opens the same view. Click a name to open the player and leave a note.</p>
+  <div class="flt3">
+    <label>Our kingdom<select id="hk"></select></label>
+    <label>Offline after (days)<input id="hi" type="number" min="1" step="1" value="3"></label>
+    <label>Power vs peak warning (%)<input id="hr" type="number" min="10" max="100" step="5" value="75"></label>
+    <label>Weak KvK merits (% of team median)<input id="hm" type="number" min="5" max="100" step="5" value="50"></label>
+    <label>Skip KvK checks under (M power)<input id="hp" type="number" min="0" step="5" value="30"></label>
+  </div>
+  <div class="hal" id="hal"></div>
+  <div class="bar"><span class="cnt" id="hinfo"></span><span class="acts"><button class="btn" id="hsave" type="button">Save for the team</button></span></div>
+  <div class="kpis" id="hkpi"></div>
+  <h3 class="hh">Alliances in this kingdom</h3>
+  <div class="tw"><table><thead id="hath"></thead><tbody id="hatb"></tbody></table></div>
+  <h3 class="hh">Carrying the team <small>· biggest merit gain</small></h3>
+  <div class="htop" id="htop"></div>
+  <h3 class="hh">Needs attention</h3>
+  <div class="bar"><span class="cnt" id="hcnt"></span><span class="acts"><label class="chk" style="font-size:14px!important"><input type="checkbox" id="hall"> Show every member</label><button class="btn" id="hcopy" type="button">Copy IDs</button></span></div>
+  <div class="tw"><table><thead id="hth"></thead><tbody id="htb"></tbody></table></div>
+  <p class="note" style="margin-top:10px"><b>Flags:</b> <span class="iss b">red</span> serious, <span class="iss w">amber</span> worth a look. Offline = last login older than the setting (red at twice that, or 7+ days). Power vs peak = current power as a % of peak power (red 15 points under the setting). Power drop = lost 10%+ of power since the previous scan (red when they also gained no merits). Weak KvK = merit/power (enemy merits ÷ peak power) under the set % of your team's median, or no KvK merits at all. No merit gain = logged in recently but gained no merits, checked once 3+ days of history exist. Accounts under the power floor skip the KvK and merit-gain checks and are left out of the team median.</p>
 </section>
 
 <section class="band" id="nodata" hidden><div class="empty"><b>No player data yet.</b> Players will show up here once kingdom data has been loaded.</div></section>
@@ -555,6 +591,9 @@ async function enter(session){
     const scans=[];const kset=new Set(KDS.map(x=>x.kingdom));
     for(let i=0;;i+=10){$('lmsg').textContent=`Loading player data… ${scans.length} / ${KDS.length} kingdoms`;
       const {data,error}=await sb.from('kingdom_scans').select(cols).order('kingdom').range(i,i+9);if(error)throw error;scans.push(...data);if(data.length<10)break}
+    {const {data:hs}=await sb.from('app_settings').select('value,updated_by,updated_at').eq('key','home_scope').maybeSingle();
+      try{api.home=hs&&hs.value?JSON.parse(hs.value):{};api.homeBy=hs&&hs.value?{by:hs.updated_by,at:hs.updated_at}:null}catch(e){api.home={}}}
+    api.toast=toast;api.saveHome=async v=>{const {error}=await sb.from('app_settings').upsert({key:'home_scope',value:JSON.stringify(v),updated_by:me,updated_at:new Date().toISOString()});if(!error)api.homeBy={by:me,at:new Date().toISOString()};return error};
     $('lmsg').textContent='Loading notes and statuses…';
     (await all(()=>sb.from('player_marks').select('*').order('pkey'))).forEach(r=>{take(r);if(r.updated_at>lastTs)lastTs=r.updated_at});
     const use=scans.filter(s=>kset.has(s.kingdom)&&s.rows&&s.rows.length);
@@ -843,10 +882,94 @@ kb.addEventListener('click',e=>{if(e.target.closest('select'))return;const c=e.t
 let mtm;$('mq').addEventListener('input',()=>{clearTimeout(mtm);mtm=setTimeout(drawMig,200)});['mk','mas'].forEach(id=>$(id).addEventListener('change',drawMig));
 {const ms=api.members;['fas','mas'].forEach(id=>{const sel=$(id);ms.forEach(m=>{const o=document.createElement('option');o.value=m;o.textContent=memName(m);sel.appendChild(o)})});if(!api.v2)['fas','mas'].forEach(id=>$(id).closest('label').hidden=true)}
 
+// ---------- kingdom health ----------
+const HOME=api.home||{};
+const hkSel=$('hk');kds.forEach(k=>{const o=document.createElement('option');o.value=k;o.textContent=`#${k} (${D.kd[k].n} players)`;hkSel.appendChild(o)});
+if(HOME.k&&D.kd[HOME.k])hkSel.value=String(HOME.k);
+['hi','hr','hm','hp'].forEach(id=>{if(HOME[id]!=null&&HOME[id]!=='')$(id).value=HOME[id]});
+let hSel=new Set(HOME.al||[]),hSortK='sev',hSortD=-1,HROWS=[];
+const median=a=>{const v=a.filter(x=>x!=null&&!isNaN(x)).sort((x,y)=>x-y);if(!v.length)return null;const m=v.length>>1;return v.length%2?v[m]:(v[m-1]+v[m])/2};
+const pc=x=>x==null||isNaN(x)?'–':Math.round(x)+'%';
+const hNum=(id,d)=>{const v=parseFloat($(id).value);return isNaN(v)?d:v};
+const hAlliances=()=>{const k=hkSel.value,m={};P.forEach(p=>{if(p.k==k&&p.a)m[p.a]=(m[p.a]||0)+(p.p||0)});return Object.entries(m).sort((a,b)=>b[1]-a[1]).map(x=>x[0])};
+// Members in scope: the ticked alliances of our kingdom, or the whole kingdom when none is ticked.
+const hScope=()=>{const k=hkSel.value;return P.filter(p=>p.k==k&&(!hSel.size||hSel.has(p.a)))};
+const lostToday=p=>p.dp!=null&&p.dp<0&&p.p>0?-p.dp/(p.p-p.dp):0;
+function hIssues(p,ctx){const out=[];const ina=ctx.ina;
+  if(p.ll&&p.ago>ina){const d=Math.floor(p.ago);out.push({s:p.ago>Math.max(7,ina*2)?2:1,t:`Offline ${d}d`})}
+  if(p.pr!=null&&p.pr<ctx.lowR)out.push({s:p.pr<ctx.lowR-15?2:1,t:`Power ${Math.round(p.pr)}% of peak`});
+  const lt=lostToday(p),noGain=!(p.gm2>0);if(lt>=.10)out.push({s:noGain?2:1,t:`Power −${Math.round(lt*100)}% since last scan${noGain?', no merits':''}`});
+  if((p.p||0)>=ctx.minP){
+    if(ctx.medKm>0&&!(p.km>0)&&!(p.em>0))out.push({s:2,t:'No KvK merits'});
+    else if(ctx.medMp>0&&p.mp<ctx.lowM*ctx.medMp)out.push({s:1,t:`Weak KvK (${p.mp.toFixed(1)}% vs team ${ctx.medMp.toFixed(1)}%)`});
+    if(p.gd>=3&&ctx.medGain>0&&p.gm2!=null&&p.gm2<=0&&p.ago<=ina)out.push({s:1,t:`No merit gain in ${p.gd}d`});
+  }
+  return out}
+const HC=[
+ {k:'sev',l:'Flags',c:'l',r:p=>p.iss.length?p.iss.map(i=>`<span class="iss ${i.s>1?'b':'w'}">${esc(i.t)}</span>`).join(''):'<span class="iss ok">OK</span>'},
+ {k:'n',l:'Player',c:'l',r:p=>`<button class="lnk" data-pk="${esc(key(p))}">${p.fire?'🔥':''}${esc(p.n)}</button><br><small style="color:var(--mut)">ID ${esc(p.id)}${noteOf(p)?' · 📝':''}</small>`},
+ {k:'a',l:'Alliance',c:'l',r:p=>esc(p.a||'–')},
+ {k:'p',l:'Power',r:p=>fmt(p.p)+dlt(p.dp)},
+ {k:'pr',l:'Power vs peak',r:p=>pc(p.pr)},
+ {k:'ago',l:'Last login',r:p=>!p.ll?'–':p.ago<1?'today':Math.floor(p.ago)+'d ago'},
+ {k:'km',l:'KvK merits',r:p=>fmt(p.km)},
+ {k:'mp',l:'Merit/Power (KvK)',r:p=>p.mp.toFixed(1)+'%'},
+ {k:'gm2',l:'Merit gain',r:p=>gainTxt(p.gm2,p)},
+];
+const HAC=[
+ {k:'a',l:'Alliance',c:'l',r:g=>`<b>${esc(g.a)}</b>${hSel.has(g.a)?' <small style="color:var(--crim)">ours</small>':''}`},
+ {k:'n',l:'Members',r:g=>g.n},
+ {k:'pw',l:'Power',r:g=>fmt(g.pw)+dlt(g.dp)},
+ {k:'pr',l:'Power vs peak',r:g=>pc(g.pr)},
+ {k:'act',l:'Active',r:g=>`${g.act} <small style="color:var(--mut)">(${pc(g.act/g.n*100)})</small>`},
+ {k:'km',l:'KvK merits',r:g=>fmt(g.km)},
+ {k:'gm',l:'Merit gain',r:g=>g.gm?(g.gm>0?'+':'')+fmt(g.gm):'–'},
+ {k:'mp',l:'Median merit/power',r:g=>g.mp==null?'–':g.mp.toFixed(1)+'%'},
+ {k:'bad',l:'Need attention',r:g=>g.bad?`<b style="color:#c0392b">${g.bad}</b>`:'0'},
+];
+function drawHal(){const al=hAlliances();hSel=new Set([...hSel].filter(a=>al.includes(a)));
+  $('hal').innerHTML=al.length?'<span class="hl">Our alliances:</span>'+al.slice(0,40).map(a=>`<label class="hchip ${hSel.has(a)?'on':''}"><input type="checkbox" data-al="${esc(a)}"${hSel.has(a)?' checked':''}>${esc(a)}</label>`).join('')+(hSel.size?'':'<span class="hl">None ticked: showing the whole kingdom.</span>'):'<span class="hl">No alliances in this kingdom\'s scan.</span>'}
+function drawHealth(){
+  const S=hScope(),ina=hNum('hi',3);
+  const minP=hNum('hp',30)*1e6,big=S.filter(p=>(p.p||0)>=minP);
+  const ctx={ina,minP,lowR:hNum('hr',75),lowM:hNum('hm',50)/100,medMp:median(big.filter(p=>p.ago<=ina).map(p=>p.mp)),medKm:median(big.map(p=>p.km||0)),medGain:median(big.map(p=>p.gm2))};
+  S.forEach(p=>{p.iss=hIssues(p,ctx);p.sev=p.iss.reduce((a,i)=>a+i.s,0)});
+  const k=hkSel.value,kd=D.kd[k]||{},bad=S.filter(p=>p.sev>0);
+  const sum=(a,f)=>a.reduce((s,p)=>s+(f(p)||0),0);
+  const pw=sum(S,p=>p.p),tp=sum(S,p=>Math.max(p.tp||0,p.p||0)),act=S.filter(p=>p.ll&&p.ago<=ina).length,gd=S.find(p=>p.gd)?.gd;
+  $('hinfo').textContent=`#${k} · scan ${kd.at?kd.at.slice(0,10):'–'} · ${hSel.size?[...hSel].join(', '):'whole kingdom'}`+(api.homeBy?` · saved by ${memName(api.homeBy.by)}`:' · not saved for the team yet');
+  $('hkpi').innerHTML=[[S.length.toLocaleString(),'members'],[fmt(pw)+' '+(sum(S,p=>p.dp)?`<small style="font-size:13px">${dlt(sum(S,p=>p.dp))}</small>`:''),'total power · since last scan'],[pc(tp?pw/tp*100:null),'power vs peak'],[`${act} <small style="font-size:13px;color:var(--mut)">${pc(S.length?act/S.length*100:null)}</small>`,`active last ${ina} days`],[fmt(sum(S,p=>p.km)),'KvK merits'],[(sum(S,p=>p.gm2)>0?'+':'')+fmt(sum(S,p=>p.gm2)),`merit gain${gd?` · ${gd}d`:''}`],[`<em style="font-style:normal;color:${bad.some(p=>p.iss.some(i=>i.s>1))?'#e5533d':'inherit'}">${bad.filter(p=>p.iss.some(i=>i.s>1)).length}</em> <small style="font-size:13px;color:var(--mut)">+${bad.filter(p=>!p.iss.some(i=>i.s>1)).length} to check</small>`,'serious issues']].map(([b,s])=>`<div class="kpi"><b>${b}</b><span>${s}</span></div>`).join('');
+  // alliances of the kingdom
+  const g={};P.filter(p=>p.k==k&&p.a).forEach(p=>{const x=g[p.a]||(g[p.a]={a:p.a,ps:[],n:0,pw:0,tp:0,dp:0,act:0,km:0,gm:0,bad:0});x.ps.push(p);x.n++;x.pw+=p.p||0;x.tp+=Math.max(p.tp||0,p.p||0);x.dp+=p.dp||0;x.act+=p.ll&&p.ago<=ina?1:0;x.km+=p.km||0;x.gm+=p.gm2||0});
+  const AL=Object.values(g).map(x=>{x.pr=x.tp?x.pw/x.tp*100:null;x.mp=median(x.ps.filter(p=>p.ago<=ina).map(p=>p.mp));x.bad=x.ps.filter(p=>hIssues(p,ctx).length).length;return x}).sort((a,b)=>(hSel.has(b.a)-hSel.has(a.a))||b.pw-a.pw).slice(0,25);
+  $('hath').innerHTML='<tr>'+HAC.map(c=>`<th class="${c.c||''}">${c.l}</th>`).join('')+'</tr>';
+  $('hatb').innerHTML=AL.map(x=>'<tr>'+HAC.map(c=>`<td class="${c.c||''}">${c.r(x)}</td>`).join('')+'</tr>').join('')||`<tr><td class="l" colspan="${HAC.length}">No alliances in this kingdom.</td></tr>`;
+  // top merit gainers
+  const top=S.filter(p=>p.gm2>0).sort((a,b)=>b.gm2-a.gm2).slice(0,8);
+  $('htop').innerHTML=top.map(p=>`<button class="chip" data-pk="${esc(key(p))}" title="${esc(p.n)}">${p.fire?'🔥':''}${esc(p.n)} <small>+${fmt(p.gm2)}</small></button>`).join('')||'<span class="note">No merit gain data yet for this scope.</span>';
+  // members
+  HROWS=($('hall').checked?S:bad).slice();
+  HROWS.sort((a,b)=>{const x=a[hSortK],y=b[hSortK];const r=typeof x==='string'||typeof y==='string'?hSortD*String(x??'').localeCompare(String(y??'')):hSortD*((x??-Infinity)-(y??-Infinity));return r||(b.p||0)-(a.p||0)});
+  const red=bad.filter(p=>p.iss.some(i=>i.s>1)).length;$('hcnt').textContent=`${bad.length} of ${S.length} members need attention: ${red} serious, ${bad.length-red} worth a look`+($('hall').checked?' · showing everyone':'');
+  $('hth').innerHTML='<tr>'+HC.map(c=>`<th class="${c.c||''} ${c.k===hSortK?'s':''}" data-k="${c.k}">${c.l}${c.k===hSortK?(hSortD<0?' ↓':' ↑'):''}</th>`).join('')+'</tr>';
+  $('htb').innerHTML=HROWS.slice(0,400).map(p=>'<tr>'+HC.map(c=>`<td class="${c.c||''}">${c.r(p)}</td>`).join('')+'</tr>').join('')||`<tr><td class="l" colspan="${HC.length}">${S.length?'Nobody needs attention with these settings. 👍':'Pick your kingdom above.'}</td></tr>`;
+  const b=$('hbd');b.textContent=bad.length;b.hidden=!HOME.k||!bad.length;
+}
+hkSel.addEventListener('change',()=>{hSel=new Set();drawHal();drawHealth()});
+['hi','hr','hm','hp'].forEach(id=>$(id).addEventListener('input',()=>{clearTimeout(atm);atm=setTimeout(drawHealth,200)}));
+$('hall').addEventListener('change',drawHealth);
+$('hal').addEventListener('change',e=>{const c=e.target.closest('[data-al]');if(!c)return;if(c.checked)hSel.add(c.dataset.al);else hSel.delete(c.dataset.al);drawHal();drawHealth()});
+$('hth').addEventListener('click',e=>{const t=e.target.closest('th');if(!t)return;const k=t.dataset.k;if(hSortK===k)hSortD=-hSortD;else{hSortK=k;hSortD=(k==='n'||k==='a')?1:-1}drawHealth()});
+['htb','htop'].forEach(id=>$(id).addEventListener('click',e=>{const c=e.target.closest('[data-pk]');if(!c)return;const p=PK[c.dataset.pk];if(p)open(p)}));
+$('hcopy').addEventListener('click',e=>copyTxt(HROWS.map(p=>p.id).join('\n'),e.currentTarget,'Copy IDs'));
+$('hsave').addEventListener('click',async e=>{const v={k:+hkSel.value,al:[...hSel],hi:hNum('hi',3),hr:hNum('hr',75),hm:hNum('hm',50),hp:hNum('hp',30)};const err=await api.saveHome(v);if(err)return api.toast('Could not save: '+err.message);Object.assign(HOME,v);api.toast('Saved: the whole team now sees this view');drawHealth()});
+drawHal();
+{const b=$('hbd');if(HOME.k){drawHealth()}else b.hidden=true}
+
 // ---------- pages ----------
-const VIEWS={players:['vp1','vp2'],alliances:['va'],migration:['vm']};let view='players';
-const refreshView=()=>view==='alliances'?drawAll():view==='migration'?drawMig():apply();
-function route(){const h=location.hash.slice(1);view=(h==='alliances'||h==='ittifaklar')?'alliances':h==='migration'?'migration':'players';
+const VIEWS={players:['vp1','vp2'],alliances:['va'],migration:['vm'],health:['vk']};let view='players';
+const refreshView=()=>view==='alliances'?drawAll():view==='migration'?drawMig():view==='health'?drawHealth():apply();
+function route(){const h=location.hash.slice(1);view=(h==='alliances'||h==='ittifaklar')?'alliances':h==='migration'?'migration':h==='health'?'health':'players';
   Object.entries(VIEWS).forEach(([v,ids])=>ids.forEach(id=>$(id).hidden=v!==view));document.querySelectorAll('#tabs a').forEach(a=>{const on=a.dataset.v===view;a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});refreshView()}
 window.addEventListener('hashchange',route);
 route();
