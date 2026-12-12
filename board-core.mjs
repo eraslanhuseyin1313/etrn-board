@@ -5,7 +5,7 @@
 // It has no imports, so it runs both in Node and in the browser.
 
 export const FORMAT = 'etrn-scan';
-export const GAIN_DAYS = 7, KEEP_DAYS = 120;
+export const GAIN_DAYS = 7, KEEP_DAYS = 30;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // Row layout (must match FIELDS in index.html): ... 7 merits, 9 enemy merits, 17 kills, 18 dead, 19 healed,

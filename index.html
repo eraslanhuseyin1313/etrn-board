@@ -311,7 +311,7 @@ td.nt{max-width:200px;overflow:hidden;text-overflow:ellipsis;color:var(--mut);fo
     </div>
     <div>
       <h3>Tracked kingdoms (<span id="kcount">0</span>)</h3>
-      <ul class="lst" id="klist"></ul>
+      <ul class="lst" id="klist" style="max-height:240px;overflow:auto"></ul>
       <form class="tf" id="kadd"><input id="kno" type="number" min="1" placeholder="Kingdom no." required style="flex:0 1 120px"><input id="kurl" placeholder="DragonStats dashboard link" required><button class="btn" type="submit">Add kingdom</button></form>
       <p class="note">A newly added kingdom appears after its data is next loaded.</p>
     </div>
@@ -324,7 +324,7 @@ td.nt{max-width:200px;overflow:hidden;text-overflow:ellipsis;color:var(--mut);fo
   <div id="loc" style="margin-top:22px;max-width:720px">
     <h3 style="margin:0 0 10px;font-size:17px">Yerel tarama</h3>
     <div class="tf"><button class="btn on" id="stb" type="button">Bekleyen taramayı işle</button><button class="btn" id="upb" type="button">Tarama dosyasını yükle</button><button class="btn" id="kdl" type="button">Krallık listesini indir</button><input id="upf" type="file" accept=".json,application/json" hidden></div>
-    <p class="note">DragonStats otomatik tarayıcılara veri vermiyor, bu yüzden tarama Claude masaüstü uygulamasının tarayıcı panelinde yapılıyor. Claude'a <b>"dragonstats tara"</b> de; tarama bitince buradaki <b>"Bekleyen taramayı işle"</b> butonuna bas. Geçmiş, 7 günlük artışlar ve Discord bildirimi her zamanki gibi işlenir. Elinde bir tarama dosyası varsa "Tarama dosyasını yükle" ile de yükleyebilirsin.</p>
+    <p class="note">Tarama Claude masaüstü uygulamasının tarayıcı panelinde, DragonStats sahibinin izniyle yapılıyor: <b>günde en fazla 2 tur, her turda 100 krallık</b>. Her tur #878'i ve en uzun süredir taranmamış 99 krallığı alır, yani bütün liste birkaç günde bir döner. Claude'a <b>"dragonstats tara"</b> de; tur bitince buradaki <b>"Bekleyen taramayı işle"</b> butonuna bas (iki tur birikirse ikisi birlikte işlenir). Geçmiş, 7 günlük artışlar ve Discord bildirimi her zamanki gibi işlenir. Elinde bir tarama dosyası varsa "Tarama dosyasını yükle" ile de yükleyebilirsin.</p>
     <pre id="uplog" class="note" hidden style="white-space:pre-wrap;max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:10px"></pre>
   </div>
   <p class="note" id="runinfo" style="margin-top:18px"></p>
@@ -554,11 +554,12 @@ $('stb').addEventListener('click',async()=>{
     if(error)return log(/scan_staging/.test(error.message)?'Bekleme alanı kurulu değil: sql/4-panel-tarama-bekleme.sql bir kez çalıştırılmalı.':'Okunamadı: '+error.message);
     rows.push(...data);if(data.length<20)break}
   if(!rows.length)return log('Bekleyen tarama yok. Önce Claude uygulamasında taramayı yaptır.');
-  const runs=[...new Set(rows.map(r=>r.run_id))];const run=runs[runs.length-1];
-  if(runs.length>1)log(`${runs.length} tarama bekliyor; en yenisi (${run}) işleniyor, eskiler silinecek.`);
-  const mine=rows.filter(r=>r.run_id===run);
-  const d={format:'etrn-scan',version:1,started_at:mine[0].created_at,finished_at:mine[mine.length-1].created_at,results:mine.map(r=>r.payload),failed:[]};
-  await saveScan(d,'Panel taraması '+run,log,async()=>{const {error}=await sb.from('scan_staging').delete().in('run_id',runs);if(error)log('Bekleme alanı temizlenemedi: '+error.message)});
+  // Several runs can wait (2 a day, different kingdoms): merge them, newest data per kingdom wins.
+  const runs=[...new Set(rows.map(r=>r.run_id))],byK=new Map();rows.forEach(r=>byK.set(r.kingdom,r));
+  if(runs.length>1)log(`${runs.length} tarama bekliyor (${runs.join(', ')}); hepsi birlikte işleniyor.`);
+  const mine=[...byK.values()];
+  const d={format:'etrn-scan',version:1,started_at:rows[0].created_at,finished_at:rows[rows.length-1].created_at,results:mine.map(r=>r.payload),failed:[]};
+  await saveScan(d,'Panel taraması '+(runs.length>1?runs.length+' tur':runs[0]),log,async()=>{const {error}=await sb.from('scan_staging').delete().in('run_id',runs);if(error)log('Bekleme alanı temizlenemedi: '+error.message)});
 });
 $('mlist').addEventListener('click',async e=>{const b=e.target.closest('[data-rm]');if(!b)return;const {error}=await sb.from('members').delete().eq('email',b.dataset.rm);if(error)return toast('Failed: '+error.message);toast('Member removed');teamPanel()});
 $('klist').addEventListener('click',async e=>{const b=e.target.closest('[data-rk]');if(!b)return;const {error}=await sb.from('kingdoms').delete().eq('kingdom',+b.dataset.rk);if(error)return toast('Failed: '+error.message);toast('Kingdom removed from the list');teamPanel()});
@@ -636,7 +637,7 @@ const scCol=s=>`hsl(${Math.round(200-200*s/100)} ${40+s/2.5}% ${s>60?42:48}%)`;
 const kds=Object.keys(D.kd).sort((a,b)=>a-b);
 document.getElementById('ttl').textContent=`Recruiting overview · ${kds.length} kingdoms`;
 const dates=kds.map(k=>D.kd[k].at).sort();
-document.getElementById('sub').textContent=`${P.length.toLocaleString()} Call of Dragons players from your DragonStats kingdom list, scored for recruiting. Latest scans ${dates[0].slice(0,10)} to ${dates[dates.length-1].slice(0,10)}.`;
+document.getElementById('sub').textContent=`${P.length.toLocaleString()} Call of Dragons players from your DragonStats kingdom list, scored for recruiting. Latest scans ${dates[0].slice(0,10)} to ${dates[dates.length-1].slice(0,10)}. Data: DragonStats.com.`;
 const act3=P.filter(p=>p.ago<=3).length, big=P.filter(p=>p.p>=100e6).length;
 document.getElementById('kpis').innerHTML=[[P.length.toLocaleString(),'players'],[kds.length,'kingdoms'],[act3.toLocaleString(),'logged in last 3 days'],[big.toLocaleString(),'over 100M power'],[P.filter(p=>p.fire).length.toLocaleString(),'🔥 active fighters'],[fmt(P.reduce((a,p)=>a+(p.m||0),0)),'total merits']].map(([b,s])=>`<div class="kpi"><b>${b}</b><span>${s}</span></div>`).join('');
 ['fk','ak','mk'].forEach(id=>{const sel=document.getElementById(id);kds.forEach(k=>{const o=document.createElement('option');o.value=k;o.textContent=`#${k} (${D.kd[k].n} players)`;sel.appendChild(o)})});
