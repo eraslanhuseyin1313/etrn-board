@@ -511,8 +511,10 @@ const remote=r=>{if(!r||!r.pkey)return;if(r.updated_at>lastTs)lastTs=r.updated_a
 async function poll(){try{const {data}=await sb.from('player_marks').select('*').gt('updated_at',lastTs).limit(1000);(data||[]).forEach(remote)}catch(e){}}
 
 let KDS=[];
+// The database returns at most 1000 rows per request, so read the kingdom list in pages.
+async function loadKingdoms(){const all=[];for(let i=0;;i+=500){const {data,error}=await sb.from('kingdoms').select('kingdom,dashboard_id').order('kingdom').range(i,i+499);if(error)return {data:null,error};all.push(...data);if(data.length<500)return {data:all,error:null}}}
 async function teamPanel(){
-  const [m,k,r]=await Promise.all([sb.from('members').select('email').order('email'),sb.from('kingdoms').select('kingdom,dashboard_id').order('kingdom'),sb.from('scrape_runs').select('*').order('id',{ascending:false}).limit(1)]);
+  const [m,k,r]=await Promise.all([sb.from('members').select('email').order('email'),loadKingdoms(),sb.from('scrape_runs').select('*').order('id',{ascending:false}).limit(1)]);
   const ms=m.data||[];KDS=k.data||[];api.members=ms.map(x=>x.email);
   $('mcount').textContent=ms.length;$('kcount').textContent=KDS.length;$('meis').textContent=me;
   $('mlist').innerHTML=ms.map(x=>`<li>${esc(x.email)}${x.email===me?'':`<button data-rm="${esc(x.email)}" title="Remove from team" aria-label="Remove from team">✕</button>`}</li>`).join('');
@@ -529,13 +531,15 @@ const upLog=()=>{const lg=$('uplog');lg.hidden=false;lg.textContent='';return m=
 async function saveScan(d,label,log,after){
   let core;try{core=await import('./board-core.mjs')}catch(err){return log('board-core.mjs yüklenemedi: '+err.message)}
   const bad=core.checkScanFile(d);if(bad)return log(bad);
+  // Use the list as it is now: this page may have been opened before kingdoms were added.
+  const kl=await loadKingdoms();if(kl.error)return log('Krallık listesi okunamadı: '+kl.error.message);KDS=kl.data;
   const kset=new Set(KDS.map(x=>x.kingdom)),extra=d.results.filter(r=>!kset.has(r.kingdom)).map(r=>r.kingdom);
   if(extra.length){log('Listede olmayan krallıklar atlandı: '+extra.join(', '));d.results=d.results.filter(r=>kset.has(r.kingdom))}
   if(!d.results.length)return log('Kaydedilecek krallık yok.');
   $('upb').disabled=$('stb').disabled=true;log(`${label}: ${d.results.length} krallık kaydediliyor…`);
   try{
-    const {ok}=await core.ingest(sb,d,{log,boardUrl:location.origin+location.pathname});
-    if(ok){if(after)await after();log('Tamam. Sayfa yenileniyor…');setTimeout(()=>location.reload(),3000)}
+    const {ok,failed}=await core.ingest(sb,d,{log,boardUrl:location.origin+location.pathname});
+    if(ok){if(after){const bad=new Set(failed.map(Number));await after(d.results.map(r=>r.kingdom).filter(k=>!bad.has(k)))}log('Tamam. Sayfa yenileniyor…');setTimeout(()=>location.reload(),3000)}
     else if(/row-level security|permission denied/i.test($('uplog').textContent))log('Kaydetme izni yok: Supabase SQL Editor\'da sql/3-yerel-tarama-yukleme.sql dosyasını bir kez çalıştırın.');
   }catch(err){log('Olmadı: '+((err&&err.message)||err))}
   finally{$('upb').disabled=$('stb').disabled=false}
@@ -559,7 +563,10 @@ $('stb').addEventListener('click',async()=>{
   if(runs.length>1)log(`${runs.length} tarama bekliyor (${runs.join(', ')}); hepsi birlikte işleniyor.`);
   const mine=[...byK.values()];
   const d={format:'etrn-scan',version:1,started_at:rows[0].created_at,finished_at:rows[rows.length-1].created_at,results:mine.map(r=>r.payload),failed:[]};
-  await saveScan(d,'Panel taraması '+(runs.length>1?runs.length+' tur':runs[0]),log,async()=>{const {error}=await sb.from('scan_staging').delete().in('run_id',runs);if(error)log('Bekleme alanı temizlenemedi: '+error.message)});
+  await saveScan(d,'Panel taraması '+(runs.length>1?runs.length+' tur':runs[0]),log,async saved=>{
+    // Remove only what was really saved; skipped or failed kingdoms keep waiting.
+    const {error}=await sb.from('scan_staging').delete().in('run_id',runs).in('kingdom',saved);if(error)return log('Bekleme alanı temizlenemedi: '+error.message);
+    const left=mine.length-saved.length;if(left)log(`${left} krallık kaydedilemedi, bekleme alanında duruyor.`)});
 });
 $('mlist').addEventListener('click',async e=>{const b=e.target.closest('[data-rm]');if(!b)return;const {error}=await sb.from('members').delete().eq('email',b.dataset.rm);if(error)return toast('Failed: '+error.message);toast('Member removed');teamPanel()});
 $('klist').addEventListener('click',async e=>{const b=e.target.closest('[data-rk]');if(!b)return;const {error}=await sb.from('kingdoms').delete().eq('kingdom',+b.dataset.rk);if(error)return toast('Failed: '+error.message);toast('Kingdom removed from the list');teamPanel()});
