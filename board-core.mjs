@@ -9,7 +9,8 @@ export const GAIN_DAYS = 7, KEEP_DAYS = 30;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // Row layout (must match FIELDS in index.html): ... 7 merits, 9 enemy merits, 17 kills, 18 dead, 19 healed,
-// 46 last login, 47-51 daily changes, 52 merit gain, 53 kill gain (over gain_days).
+// 46 last login, 47-51 daily changes, 52 merit gain, 53 kill gain (over gain_days),
+// 54 maxed decorations, 55 war pets with 3-star skills.
 const I = { id: 1, p: 5, m: 7, em: 9, kill: 17, dead: 18, heal: 19, ll: 46 };
 const compact = r => [r[I.id], r[I.p], r[I.m], r[I.kill], r[I.dead], r[I.heal], r[I.em]];
 
@@ -38,7 +39,8 @@ export const EXTRACT = (waitedMs) => {
       s.t4_dead_num, s.t5_dead_num, s.t4_heal_num, s.t5_heal_num, s.t4_bad_hurt, s.t5_bad_hurt, s.VictoryTimes, s.FailureTimes, s.AttackCityTimes, s.ScoutTimes,
       s.castleLevel, s.maxUnitTier, s.kvkJoinCnt, s.kvkWinCnt, s.legendaryArtifacts, s.awakenedLegendaryHeroes, s.gemsSpent, s.loginStreakDays, s.HelpTimes,
       s.CollectedVolume, s.CountOfTrade, s.arenaClassTier, s.sunsetBestRank, s.yeanJoinCnt, s.yeanWinCnt, s.castleServerId, s.lastLoginTime,
-      d(p.power, o && o.power), d(s.totalMerits, os.totalMerits), d(s.UnitKill, os.UnitKill), d(s.NumberOfHeal, os.NumberOfHeal), d(s.NumberOfDeath, os.NumberOfDeath)];
+      d(p.power, o && o.power), d(s.totalMerits, os.totalMerits), d(s.UnitKill, os.UnitKill), d(s.NumberOfHeal, os.NumberOfHeal), d(s.NumberOfDeath, os.NumberOfDeath),
+      null, null, s.maxedDecorations, s.warPets3StarSkills];
   });
   const P = scans[1];
   const prevRows = P ? P.map(p => { const s = p.stats || {}; return [p.player_id, p.power, s.totalMerits, s.UnitKill, s.NumberOfDeath, s.NumberOfHeal, s.enemy_pvpmoney]; }) : null;
