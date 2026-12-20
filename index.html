@@ -136,8 +136,6 @@ button,input,select{font:inherit;font-size:16px;color:inherit}
       <label>Last login within<select id="fa"><option value="">Any time</option><option value="1">1 day</option><option value="3">3 days</option><option value="7">7 days</option><option value="30">30 days</option></select></label>
       <label>Troop tier<select id="ft"><option value="">All tiers</option><option value="5">T5 only</option><option value="4">T4 only</option><option value="low">T3 or lower</option></select></label>
       <label>Ignored players<select id="fi"><option value="">Hide ignored</option><option value="all">Show all</option><option value="only">Ignored only</option></select></label>
-      <label>Min power ratio (%)<input id="fr" type="number" min="0" max="100" step="5" placeholder="0"></label>
-      <label>Max power ratio (%)<input id="frx" type="number" min="0" max="100" step="5" placeholder="100"></label>
       <label class="chk"><input id="fs" type="checkbox"> Shortlist only</label>
       <label class="chk"><input id="fn" type="checkbox"> With notes only</label>
       <label>Status<select id="fst"><option value="">All statuses</option><option value="none">No status</option><option value="any">Any status</option></select></label>
@@ -200,7 +198,7 @@ td.nt{max-width:200px;overflow:hidden;text-overflow:ellipsis;color:var(--mut);fo
   </div>
   <div class="tw"><table><thead id="th"></thead><tbody id="tb"></tbody></table></div>
   <div class="pg"><button class="btn" id="prev">Previous</button><span id="pgi"></span><button class="btn" id="next">Next</button></div>
-  <p class="note" id="how"><b>Recruit score (0–100):</b> percentile blend across all scanned players: KvK merits 35%, enemy merits (KvK) 25%, KvK merit/power ratio (enemy merits ÷ peak power) 20%, peak power 20%; then multiplied by activity (last login ≤3 days ×1, ≤7 days ×0.85, ≤30 days ×0.6, older ×0.3). <b>Power ratio</b> is current power as a % of the player's peak power; a low ratio means they have lost a lot. <b>Type</b> is the unit type the player earned the most KvK merits with (infantry, cavalry, marksman, magic, or flying / other). The <b>power filters</b> use peak power and the <b>merit filters</b> use KvK merits only, not lifetime totals. DragonStats has no KvK-only kill count, so units killed is always a lifetime total. Some kingdoms show 0 KvK merits for everyone; their players score low for that reason. <b>Max deco</b> is the number of fully upgraded decorations and <b>Max pet</b> the number of war pets with a 3-star skill, as DragonStats reports them; they show – until the player's kingdom is scanned again. The table is sorted by enemy merits to start. Ignored players are hidden unless you switch the Ignored filter. Statuses, shortlist, ignore list and notes are shared with your whole team and update live. Back up saves a copy to a file; Restore loads one (for example the backup from your old offline file). Deltas (small coloured numbers) compare each kingdom's latest scan with its previous one, usually a day apart. Total merits stop at the game's 500M cap. DragonStats scans cover at most a kingdom's top 600 players by power. Data collected from DragonStats.com dashboards.</p>
+  <p class="note" id="how"><b>Recruit score (0–100):</b> percentile blend across all scanned players: KvK merits 35%, enemy merits (KvK) 25%, KvK merit/power ratio (enemy merits ÷ peak power) 20%, peak power 20%; then multiplied by activity (last login ≤3 days ×1, ≤7 days ×0.85, ≤30 days ×0.6, older ×0.3). <b>Type</b> is the unit type the player earned the most KvK merits with (infantry, cavalry, marksman, magic, or flying / other). The <b>power filters</b> use peak power and the <b>merit filters</b> use KvK merits only, not lifetime totals. DragonStats has no KvK-only kill count, so units killed is always a lifetime total. Some kingdoms show 0 KvK merits for everyone; their players score low for that reason. <b>Max deco</b> is the number of fully upgraded decorations and <b>Max pet</b> the number of war pets with a 3-star skill, as DragonStats reports them; they show – until the player's kingdom is scanned again. The table is sorted by enemy merits to start. Ignored players are hidden unless you switch the Ignored filter. Statuses, shortlist, ignore list and notes are shared with your whole team and update live. Back up saves a copy to a file; Restore loads one (for example the backup from your old offline file). Deltas (small coloured numbers) compare each kingdom's latest scan with its previous one, usually a day apart. Total merits stop at the game's 500M cap. DragonStats scans cover at most a kingdom's top 600 players by power. Data collected from DragonStats.com dashboards.</p>
   <p class="note"><b>🔥 Active fighter:</b> logged in within the last 3 days and in the top 3% of all players for merit or kill gain. <b>Merit / Kill gain</b> is the change over the last 7 days (until enough history exists, the change since the previous scan; the small text shows how many days it covers). <b>Assigned to</b> and <b>saved filters</b> are shared with the whole team. The <b>History</b> chart in the player panel fills up with each new scan.</p>
 </section>
 
@@ -687,7 +685,6 @@ const C=[
  {k:'a',l:'Alliance',c:'l',r:p=>esc(p.a||'–')},
  {k:'p',l:'Power',r:p=>fmt(p.p)+dlt(p.dp)},
  {k:'tp',l:'Peak power',r:p=>fmt(p.tp)},
- {k:'pr',l:'Power ratio',r:p=>p.pr==null?'–':p.pr.toFixed(1)+'%'},
  {k:'km',l:'KvK merits',r:p=>fmt(p.km)},
  {k:'em',l:'Enemy merits (KvK)',r:p=>fmt(p.em)},
  {k:'mp',l:'Merit/Power (KvK)',r:p=>p.mp.toFixed(1)+'%'},
@@ -715,9 +712,9 @@ th.addEventListener('click',e=>{const t=e.target.closest('th');if(!t)return;cons
 const $=id=>document.getElementById(id);
 const num=id=>{const v=parseFloat($(id).value);return isNaN(v)?null:v};
 function apply(){
-  const q=$('q').value.trim().toLowerCase(),k=$('fk').value,f=$('ff').value,mp=num('fp'),mx=num('fpx'),mm=num('fm'),mk=num('fkl'),mr=num('fmp'),ad=num('fa'),rn=num('fr'),rx=num('frx'),tr=$('ft').value,fsv=$('fst').value,so=$('fs').checked,wn=$('fn').checked,ig=$('fi').value,fas=$('fas').value,ffi=$('ffi').checked,fut=$('fut').value;
+  const q=$('q').value.trim().toLowerCase(),k=$('fk').value,f=$('ff').value,mp=num('fp'),mx=num('fpx'),mm=num('fm'),mk=num('fkl'),mr=num('fmp'),ad=num('fa'),tr=$('ft').value,fsv=$('fst').value,so=$('fs').checked,wn=$('fn').checked,ig=$('fi').value,fas=$('fas').value,ffi=$('ffi').checked,fut=$('fut').value;
   P.forEach(p=>{p.note=noteOf(p);p.st=stOf(p);p.as=asOf(p)});
-  rows=P.filter(p=>(!ffi||p.fire)&&(!fas||(fas==='me'?p.as===api.me:fas==='none'?!p.as:p.as===fas))&&(!k||p.k==k)&&(!f||p.f==f)&&(!fut||p.ut===fut)&&(mp==null||(p.pk||0)>=mp*1e6)&&(mx==null||(p.pk||0)<=mx*1e6)&&(mm==null||(p.km||0)>=mm*1e6)&&(mk==null||(p.em||0)>=mk*1e6)&&(mr==null||p.mp>=mr)&&(ad==null||p.ago<=ad)&&(rn==null||(p.pr??0)>=rn)&&(rx==null||(p.pr??0)<=rx)&&(!tr||(tr==='low'?(p.tier||0)<=3:p.tier==tr))&&(!so||SL.has(key(p)))&&(!wn||p.note)&&(!fsv||(fsv==='none'?!p.st:fsv==='any'?!!p.st:p.st===fsv))&&(ig==='all'||(ig==='only'?IG.has(key(p)):!IG.has(key(p))))&&(!q||String(p.n).toLowerCase().includes(q)||String(p.id)===q||String(p.a||'').toLowerCase().includes(q)||p.note.toLowerCase().includes(q)));
+  rows=P.filter(p=>(!ffi||p.fire)&&(!fas||(fas==='me'?p.as===api.me:fas==='none'?!p.as:p.as===fas))&&(!k||p.k==k)&&(!f||p.f==f)&&(!fut||p.ut===fut)&&(mp==null||(p.pk||0)>=mp*1e6)&&(mx==null||(p.pk||0)<=mx*1e6)&&(mm==null||(p.km||0)>=mm*1e6)&&(mk==null||(p.em||0)>=mk*1e6)&&(mr==null||p.mp>=mr)&&(ad==null||p.ago<=ad)&&(!tr||(tr==='low'?(p.tier||0)<=3:p.tier==tr))&&(!so||SL.has(key(p)))&&(!wn||p.note)&&(!fsv||(fsv==='none'?!p.st:fsv==='any'?!!p.st:p.st===fsv))&&(ig==='all'||(ig==='only'?IG.has(key(p)):!IG.has(key(p))))&&(!q||String(p.n).toLowerCase().includes(q)||String(p.id)===q||String(p.a||'').toLowerCase().includes(q)||p.note.toLowerCase().includes(q)));
   rows.sort((a,b)=>{let x=a[sortK],y=b[sortK];if(typeof x==='string'||typeof y==='string')return sortD*String(x??'').localeCompare(String(y??''));x=x??-Infinity;y=y??-Infinity;if(sortK==='k'){x=+x;y=+y}return sortD*(x-y)});
   drawHead();render();drawMap();fireAlert();
 }
@@ -738,14 +735,14 @@ $('tb').addEventListener('click',e=>{const s=e.target.closest('.star');if(s){con
   const ci=e.target.closest('.cid');if(ci){copyTxt(ci.dataset.id,ci,'Copy ID');return}
   if(e.target.closest('select'))return;
   const g=e.target.closest('.ign');if(g){const k=g.dataset.g;IG.has(k)?IG.delete(k):IG.add(k);saveIG();apply();return}const tr=e.target.closest('tr[data-i]');if(tr)open(rows[+tr.dataset.i])});
-let tmr;['q','fp','fpx','fm','fkl','fmp','fr','frx'].forEach(id=>$(id).addEventListener('input',()=>{clearTimeout(tmr);tmr=setTimeout(()=>{page=0;apply()},200)}));
+let tmr;['q','fp','fpx','fm','fkl','fmp'].forEach(id=>$(id).addEventListener('input',()=>{clearTimeout(tmr);tmr=setTimeout(()=>{page=0;apply()},200)}));
 $('tb').addEventListener('change',e=>{const a=e.target.closest('.assel');if(a){setAs(a.dataset.as,a.value);a.classList.toggle('set',!!a.value);return}
   const s=e.target.closest('.stsel');if(!s)return;const k=s.dataset.st;setSt(k,s.value);s.className='stsel '+(STC[s.value]||'');P.forEach(p=>p.st=stOf(p));cntTxt()});
 ['fk','ff','fa','ft','fs','fn','fi','fst','fas','ffi','fut'].forEach(id=>$(id).addEventListener('change',()=>{page=0;apply()}));
 
 // presets
 $('presets').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const p=b.dataset.p;
-  ['q','fp','fpx','fm','fkl','fmp','fr','frx'].forEach(i=>$(i).value='');$('fa').value='';$('fs').checked=false;$('fn').checked=false;$('fst').value='';$('fas').value='';$('ffi').checked=false;$('sfl').value='';$('sfd').disabled=true;
+  ['q','fp','fpx','fm','fkl','fmp'].forEach(i=>$(i).value='');$('fa').value='';$('fs').checked=false;$('fn').checked=false;$('fst').value='';$('fas').value='';$('ffi').checked=false;$('sfl').value='';$('sfd').disabled=true;
   if(p==='enemy'){sortK='em';sortD=-1}
   if(p==='score'){sortK='sc';sortD=-1;$('fa').value='7'}
   if(p==='fighters'){sortK='mp';sortD=-1;$('fa').value='7';$('fm').value='5'}
@@ -828,7 +825,7 @@ async function loadHist(p){const tok=++histTok,el=()=>tok===histTok?$('dhist'):n
   catch(err){const e=el();if(e)e.innerHTML=`<span class="nsv">Could not load history: ${esc(err.message||err)}</span>`}}
 
 // ---------- saved filters (shared with the team) ----------
-const FIDS=['q','fk','ff','fp','fpx','fm','fkl','fmp','fa','ft','fi','fr','frx','fs','fn','fst','fas','ffi','fut'];
+const FIDS=['q','fk','ff','fp','fpx','fm','fkl','fmp','fa','ft','fi','fs','fn','fst','fas','ffi','fut'];
 const getState=()=>{const o={sortK,sortD};FIDS.forEach(id=>{const e=$(id);o[id]=e.type==='checkbox'?e.checked:e.value});return o};
 const setState=o=>{FIDS.forEach(id=>{const e=$(id);if(e.type==='checkbox')e.checked=!!o[id];else e.value=o[id]??''});if(o.sortK){sortK=o.sortK;sortD=o.sortD||-1}page=0;document.querySelectorAll('#presets .btn').forEach(x=>x.classList.remove('on'));apply()};
 api.filtersChanged=()=>{const sel=$('sfl'),cur=sel.value;sel.innerHTML='<option value="">Saved filters…</option>'+api.filters.map(f=>`<option value="${f.id}">${esc(f.name)}${f.created_by?' · '+esc(memName(f.created_by)):''}</option>`).join('');sel.value=api.filters.some(f=>String(f.id)===cur)?cur:'';$('sfd').disabled=!sel.value};
@@ -867,7 +864,7 @@ function drawAll(){const q=$('aq').value.trim().toLowerCase(),k=$('ak').value,mn
   $('apgi').textContent=`Page ${aPage+1} of ${pages}`;$('aprev').disabled=aPage===0;$('anext').disabled=aPage>=pages-1}
 $('ath').addEventListener('click',e=>{const t=e.target.closest('th');if(!t)return;const c=AC.find(c=>c.k===t.dataset.k);if(!c||c.nosort)return;if(aSortK===c.k)aSortD=-aSortD;else{aSortK=c.k;aSortD=(c.k==='a'||c.k==='k')?1:-1}aPage=0;drawAll()});
 $('atb').addEventListener('click',e=>{const c=e.target.closest('[data-pk]');if(c){const p=PK[c.dataset.pk];if(p)open(p);return}
-  const g=e.target.closest('[data-go]');if(g){['q','fp','fpx','fm','fkl','fmp','fr','frx'].forEach(i=>$(i).value='');$('fk').value=g.dataset.go;$('q').value=g.dataset.ga;page=0;location.hash='';window.scrollTo(0,0)}});
+  const g=e.target.closest('[data-go]');if(g){['q','fp','fpx','fm','fkl','fmp'].forEach(i=>$(i).value='');$('fk').value=g.dataset.go;$('q').value=g.dataset.ga;page=0;location.hash='';window.scrollTo(0,0)}});
 let atm;$('aq').addEventListener('input',()=>{clearTimeout(atm);atm=setTimeout(()=>{aPage=0;drawAll()},200)});$('an').addEventListener('input',()=>{aPage=0;drawAll()});$('ak').addEventListener('change',()=>{aPage=0;drawAll()});
 $('aprev').onclick=()=>{aPage--;drawAll()};$('anext').onclick=()=>{aPage++;drawAll()};
 
