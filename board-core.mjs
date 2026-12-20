@@ -151,15 +151,15 @@ async function postDiscord(sb, { ok, failed, ALL, ref, log, webhook, boardUrl })
   if (!/^https:\/\/(discord|discordapp)\.com\/api\/webhooks\//.test(WEBHOOK)) { log('Discord: no webhook link set on the site, skipped.'); return; }
   if (!ALL.length) return;
   const P = ALL.map(({ row, gainDays }) => ({
-    k: row[0], id: row[1], n: String(row[2] ?? ''), a: String(row[3] ?? ''), p: row[5] || 0, tp: row[6] || 0, m: row[7] || 0, em: row[9] || 0, kill: row[17] || 0,
+    k: row[0], id: row[1], n: String(row[2] ?? ''), a: String(row[3] ?? ''), p: row[5] || 0, tp: row[6] || 0, m: row[8] || 0 /* KvK merits */, em: row[9] || 0, kill: row[17] || 0,
     ll: row[I.ll], gm: row[52] ?? row[48], gk: row[53] ?? row[49], gd: gainDays || 1,
   }));
-  P.forEach(p => { p.ago = p.ll ? (ref - p.ll) / 864e5 : 999; const peak = Math.max(p.tp, p.p); /* enemy merits vs peak power */ p.mp = peak > 0 ? p.em / peak * 100 : 0; });
+  P.forEach(p => { p.ago = p.ll ? (ref - p.ll) / 864e5 : 999; const peak = Math.max(p.tp, p.p); /* enemy merits vs peak power */ p.pk = peak; p.mp = peak > 0 ? p.em / peak * 100 : 0; });
   const pct = key => { const v = P.map(p => p[key] || 0).sort((a, b) => a - b), n = v.length; return x => { let lo = 0, hi = n; while (lo < hi) { const m = (lo + hi) >> 1; if (v[m] < (x || 0)) lo = m + 1; else hi = m; } return lo / n; }; };
-  const pm = pct('m'), pk = pct('kill'), pp = pct('p'), pr = pct('mp'), pe = pct('em'), pgm = pct('gm'), pgk = pct('gk');
+  const pm = pct('m'), pp = pct('pk'), pr = pct('mp'), pe = pct('em'), pgm = pct('gm'), pgk = pct('gk');
   P.forEach(p => {
     const a = p.ago <= 3 ? 1 : p.ago <= 7 ? .85 : p.ago <= 30 ? .6 : .3;
-    p.sc = Math.round(100 * a * (.3 * pm(p.m) + .25 * pk(p.kill) + .2 * pp(p.p) + .15 * pr(p.mp) + .1 * pe(p.em)));
+    p.sc = Math.round(100 * a * (.35 * pm(p.m) + .25 * pe(p.em) + .2 * pr(p.mp) + .2 * pp(p.pk)));
     p.fighter = p.ago <= 3 && ((p.gm > 0 && pgm(p.gm) >= .97) || (p.gk > 0 && pgk(p.gk) >= .97));
   });
   const marks = {}, posted = new Set();
@@ -181,7 +181,7 @@ async function postDiscord(sb, { ok, failed, ALL, ref, log, webhook, boardUrl })
     url: boardUrl || undefined,
     color: 0xa3162b,
     description: pick.map((p, i) => `**${i + 1}. ${p.n.replace(/[*_`~|>]/g, '')}** · ID ${p.id} · #${p.k}${p.a ? ' · ' + p.a.replace(/[*_`~|>]/g, '') : ''}\n` +
-      `Skor **${p.sc}** · ${fmt(p.p)} güç · ${fmt(p.m)} merit · ${fmt(p.kill)} kill · son ${p.gd} günde +${fmt(p.gm)} merit, +${fmt(p.gk)} kill`).join('\n\n').slice(0, 4000),
+      `Skor **${p.sc}** · ${fmt(p.p)} güç · ${fmt(p.m)} KvK merit · ${fmt(p.em)} düşman merit · son ${p.gd} günde +${fmt(p.gm)} merit, +${fmt(p.gk)} kill`).join('\n\n').slice(0, 4000),
     footer: { text: 'Aktif savaşçılar: son 3 günde girmiş, merit veya kill artışında ilk %3. Durumu olan ve yok sayılanlar hariç.' },
   }] : [];
   const body = { content: head + (pick.length ? '' : '\nBu gece yeni aday çıkmadı.'), embeds, allowed_mentions: { parse: [] } };
