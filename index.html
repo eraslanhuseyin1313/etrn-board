@@ -268,24 +268,27 @@ td.nt{max-width:200px;overflow:hidden;text-overflow:ellipsis;color:var(--mut);fo
 </style>
 <section class="band" id="vk" hidden>
   <h2 class="vh">Kingdom Health · #878</h2>
-  <p class="note">Kingdom #878 and its alliances at a glance, and the members who are slipping. Tick our alliances, then press "Save for the team" so everyone opens the same view. Click a name to open the player and leave a note.</p>
+  <p class="note">Who to keep and who to let go, based on what each member did in this KvK: enemy merits, severely wounded, healed and deaths, each divided by the player's peak power. T5 players are compared only with T5 players, T4 with T4. Last login is not used. Tick our alliances, then press "Save for the team" so everyone opens the same view. Click a name to open the player and leave a note.</p>
   <div class="flt3">
-        <label>Offline after (days)<input id="hi" type="number" min="1" step="1" value="3"></label>
-    <label>Power vs peak warning (%)<input id="hr" type="number" min="10" max="100" step="5" value="75"></label>
-    <label>Weak KvK merits (% of team median)<input id="hm" type="number" min="5" max="100" step="5" value="50"></label>
-    <label>Skip KvK checks under (M power)<input id="hp" type="number" min="0" step="5" value="30"></label>
+    <label>Keep from score<input id="hk" type="number" min="0" max="100" step="5" value="40"></label>
+    <label>Kick candidate under score<input id="hx" type="number" min="0" max="100" step="5" value="20"></label>
+    <label>Full points level (top %)<input id="hlv" type="number" min="1" max="50" step="1" value="5"></label>
+    <label>Hide 0-merit accounts under (M power)<input id="hz" type="number" min="0" step="5" value="20"></label>
   </div>
   <div class="hal" id="hal"></div>
   <div class="bar"><span class="cnt" id="hinfo"></span><span class="acts"><button class="btn" id="hsave" type="button">Save for the team</button></span></div>
   <div class="kpis" id="hkpi"></div>
   <h3 class="hh">Alliances in this kingdom</h3>
   <div class="tw"><table><thead id="hath"></thead><tbody id="hatb"></tbody></table></div>
-  <h3 class="hh">Carrying the team <small>· biggest merit gain</small></h3>
+  <h3 class="hh">Best fighters <small>· top 10 T5 and top 10 T4 by score</small></h3>
   <div class="htop" id="htop"></div>
-  <h3 class="hh">Needs attention</h3>
-  <div class="bar"><span class="cnt" id="hcnt"></span><span class="acts"><label class="chk" style="font-size:14px!important"><input type="checkbox" id="hall"> Show every member</label><button class="btn" id="hcopy" type="button">Copy IDs</button></span></div>
+  <h3 class="hh">Members</h3>
+  <div class="bar"><span class="cnt" id="hcnt"></span><span class="acts">
+    <label class="chk" style="font-size:14px!important">Show <select id="hshow"><option value="kick">Kick candidates</option><option value="watch">Watch</option><option value="keep">Keep</option><option value="all">Everyone</option></select></label>
+    <label class="chk" style="font-size:14px!important">Group <select id="hgrp"><option value="">T5 and T4</option><option value="T5">T5</option><option value="T4">T4</option></select></label>
+    <button class="btn" id="hcopy" type="button">Copy IDs</button></span></div>
   <div class="tw"><table><thead id="hth"></thead><tbody id="htb"></tbody></table></div>
-  <p class="note" style="margin-top:10px"><b>Flags:</b> <span class="iss b">red</span> serious, <span class="iss w">amber</span> worth a look. Offline = last login older than the setting (red at twice that, or 7+ days). Power vs peak = current power as a % of peak power (red 15 points under the setting). Power drop = lost 10%+ of power since the previous scan (red when they also gained no merits). Weak KvK = merit/power (enemy merits ÷ peak power) under the set % of your team's median, or no KvK merits at all. No merit gain = logged in recently but gained no merits, checked once 3+ days of history exist. Accounts under the power floor skip the KvK and merit-gain checks and are left out of the team median.</p>
+  <p class="note" style="margin-top:10px"><b>How the score works (0–100):</b> enemy merits 35 points, severely wounded 30, healed 30, deaths 5. Each value is divided by the player's peak power. Full points go to the level reached by the top 5% of the player's own group in the kingdom (T5 = has T5 severely wounded troops, otherwise T4); half that level gives half the points. One T5 wounded or dead troop counts as 3 T4 troops, one T5 healed troop as 4. Tiers: S 80+, A 60+, B 40+, C 20+, D under 20. <b>Advice:</b> <span class="iss ok">Keep</span> score at or above "Keep from score", <span class="iss w">Watch</span> in between, <span class="iss b">Kick candidate</span> under "Kick candidate under score" or no enemy merits at all. Accounts with 0 enemy merits under the power limit are hidden as farms. <b>Farmed %</b> = KvK merits not earned against enemies; it is shown for information and does not change the score. The data is the kingdom's last DragonStats scan, and the KvK numbers reset each KvK. The weights are our own choice, not game rules.</p>
 </section>
 
 <section class="band" id="nodata" hidden><div class="empty"><b>No player data yet.</b> Players will show up here once kingdom data has been loaded.</div></section>
@@ -896,84 +899,101 @@ let mtm;$('mq').addEventListener('input',()=>{clearTimeout(mtm);mtm=setTimeout(d
 {const ms=api.members;['fas','mas'].forEach(id=>{const sel=$(id);ms.forEach(m=>{const o=document.createElement('option');o.value=m;o.textContent=memName(m);sel.appendChild(o)})});if(!api.v2)['fas','mas'].forEach(id=>$(id).closest('label').hidden=true)}
 
 // ---------- kingdom health ----------
+// Contribution score per member for this KvK, and a keep / watch / kick advice from it.
 const HOME=api.home||{};
-const HOME_K=878,hkSel={value:String(HOME_K)};
-['hi','hr','hm','hp'].forEach(id=>{if(HOME[id]!=null&&HOME[id]!=='')$(id).value=HOME[id]});
-let hSel=new Set(HOME.al||[]),hSortK='sev',hSortD=-1,HROWS=[];
+const HOME_K=878;
+[['hk','hk'],['hx','hx'],['hlv','lv'],['hz','hz']].forEach(([id,k])=>{if(HOME[k]!=null&&HOME[k]!=='')$(id).value=HOME[k]});
+let hSel=new Set(HOME.al||[]),hSortK='cpw',hSortD=-1,HROWS=[];
 const median=a=>{const v=a.filter(x=>x!=null&&!isNaN(x)).sort((x,y)=>x-y);if(!v.length)return null;const m=v.length>>1;return v.length%2?v[m]:(v[m-1]+v[m])/2};
-const pc=x=>x==null||isNaN(x)?'–':Math.round(x)+'%';
 const hNum=(id,d)=>{const v=parseFloat($(id).value);return isNaN(v)?d:v};
-const hAlliances=()=>{const k=hkSel.value,m={};P.forEach(p=>{if(p.k==k&&p.a)m[p.a]=(m[p.a]||0)+(p.p||0)});return Object.entries(m).sort((a,b)=>b[1]-a[1]).map(x=>x[0])};
+const pc1=x=>x==null||isNaN(x)?'–':x.toFixed(1)+'%';
+const HW={em:35,wd:30,hl:30,dd:5},T5V=3,T5H=4;
+// Same method as the team's contribution sheet. Level = value reached by the top X% of the group (percentile, zeros included).
+function contrib(list,top){
+  const pctl=(a,q)=>{const v=a.filter(x=>x!=null&&!isNaN(x)).sort((x,y)=>x-y);if(!v.length)return 0;const i=(v.length-1)*q,lo=Math.floor(i),hi=Math.ceil(i);return v[lo]+(v[hi]-v[lo])*(i-lo)};
+  list.forEach(p=>{const pw=Math.max(p.tp||0,p.p||0);p.cg=(p.t5hu||0)>=1?'T5':'T4';p.cpw=pw||null;
+    p.cf=p.km>0?Math.max(0,(p.km-(p.em||0))/p.km*100):null;
+    const v=pw>0?{em:(p.em||0)/pw,wd:((p.t4hu||0)+T5V*(p.t5hu||0))/pw,hl:((p.t4h||0)+T5H*(p.t5h||0))/pw,dd:((p.t4d||0)+T5V*(p.t5d||0))/pw}:null;
+    p.cv=v;p.vem=v&&v.em*100;p.vwd=v&&v.wd*100;p.vhl=v&&v.hl*100;p.vdd=v&&v.dd*100;p.cs=null;p.ct=null;p.crk=null});
+  const fought=list.filter(p=>p.cv&&p.em>0);
+  for(const g of ['T5','T4']){const G=fought.filter(p=>p.cg===g),full={};for(const k in HW)full[k]=pctl(G.map(p=>p.cv[k]),1-top/100);
+    G.forEach(p=>{let s=0;for(const k in HW)s+=full[k]>0?HW[k]*Math.min(1,p.cv[k]/full[k]):0;p.cs=Math.round(s*10)/10;p.ct=s>=80?'S':s>=60?'A':s>=40?'B':s>=20?'C':'D'});
+    G.sort((a,b)=>b.cs-a.cs).forEach((p,i,a)=>{p.crk=i&&a[i-1].cs===p.cs?a[i-1].crk:i+1})}
+}
+const ADV=[{t:'Keep',c:'ok'},{t:'Watch',c:'w'},{t:'Kick candidate',c:'b'}];
+function hAdvise(p,o){p.adv=null;p.why='';
+  if(p.cs==null){if((p.cpw||0)>=o.minP){p.adv=2;p.why=p.km>0?'Only farmed merits':'No KvK merits'}return}
+  if(p.cs>=o.keep){p.adv=0;p.why=`Tier ${p.ct}`}else if(p.cs<o.kick){p.adv=2;p.why=`Tier ${p.ct}, score under ${o.kick}`}else{p.adv=1;p.why=`Tier ${p.ct}`}}
+const KP=P.filter(p=>p.k==HOME_K);
+const hAlliances=()=>{const m={};KP.forEach(p=>{if(p.a)m[p.a]=(m[p.a]||0)+(p.p||0)});return Object.entries(m).sort((a,b)=>b[1]-a[1]).map(x=>x[0])};
 // Members in scope: the ticked alliances of our kingdom, or the whole kingdom when none is ticked.
-const hScope=()=>{const k=hkSel.value;return P.filter(p=>p.k==k&&(!hSel.size||hSel.has(p.a)))};
-const lostToday=p=>p.dp!=null&&p.dp<0&&p.p>0?-p.dp/(p.p-p.dp):0;
-function hIssues(p,ctx){const out=[];const ina=ctx.ina;
-  if(p.ll&&p.ago>ina){const d=Math.floor(p.ago);out.push({s:p.ago>Math.max(7,ina*2)?2:1,t:`Offline ${d}d`})}
-  if(p.pr!=null&&p.pr<ctx.lowR)out.push({s:p.pr<ctx.lowR-15?2:1,t:`Power ${Math.round(p.pr)}% of peak`});
-  const lt=lostToday(p),noGain=!(p.gm2>0);if(lt>=.10)out.push({s:noGain?2:1,t:`Power −${Math.round(lt*100)}% since last scan${noGain?', no merits':''}`});
-  if((p.p||0)>=ctx.minP){
-    if(ctx.medKm>0&&!(p.km>0)&&!(p.em>0))out.push({s:2,t:'No KvK merits'});
-    else if(ctx.medMp>0&&p.mp<ctx.lowM*ctx.medMp)out.push({s:1,t:`Weak KvK (${p.mp.toFixed(1)}% vs team ${ctx.medMp.toFixed(1)}%)`});
-    if(p.gd>=3&&ctx.medGain>0&&p.gm2!=null&&p.gm2<=0&&p.ago<=ina)out.push({s:1,t:`No merit gain in ${p.gd}d`});
-  }
-  return out}
+const hScope=()=>KP.filter(p=>!hSel.size||hSel.has(p.a));
+const advTag=p=>p.adv==null?'<span class="iss ok" style="opacity:.6">Farm</span>':`<span class="iss ${ADV[p.adv].c}">${ADV[p.adv].t}</span><br><small style="color:var(--mut)">${esc(p.why)}</small>`;
+const scTag=p=>p.cs==null?'–':`<span class="sc" style="background:${scCol(p.cs)}">${p.cs.toFixed(1)}</span> <b>${p.ct}</b>`;
 const HC=[
- {k:'sev',l:'Flags',c:'l',r:p=>p.iss.length?p.iss.map(i=>`<span class="iss ${i.s>1?'b':'w'}">${esc(i.t)}</span>`).join(''):'<span class="iss ok">OK</span>'},
+ {k:'adv',l:'Advice',c:'l',r:advTag},
+ {k:'crk',l:'Rank in group',r:p=>p.crk??'–'},
  {k:'n',l:'Player',c:'l',r:p=>`<button class="lnk" data-pk="${esc(key(p))}">${p.fire?'🔥':''}${esc(p.n)}</button><br><small style="color:var(--mut)">ID ${esc(p.id)}${noteOf(p)?' · 📝':''}</small>`},
  {k:'a',l:'Alliance',c:'l',r:p=>esc(p.a||'–')},
- {k:'p',l:'Power',r:p=>fmt(p.p)+dlt(p.dp)},
- {k:'pr',l:'Power vs peak',r:p=>pc(p.pr)},
- {k:'ago',l:'Last login',r:p=>!p.ll?'–':p.ago<1?'today':Math.floor(p.ago)+'d ago'},
- {k:'km',l:'KvK merits',r:p=>fmt(p.km)},
- {k:'mp',l:'Merit/Power (KvK)',r:p=>p.mp.toFixed(1)+'%'},
- {k:'gm2',l:'Merit gain',r:p=>gainTxt(p.gm2,p)},
+ {k:'cg',l:'Group',r:p=>p.cg},
+ {k:'cs',l:'Score',r:scTag},
+ {k:'em',l:'Enemy merits (KvK)',r:p=>fmt(p.em)},
+ {k:'cf',l:'Farmed %',r:p=>p.cf==null?'–':pc1(p.cf)},
+ {k:'vem',l:'Enemy merits ÷ power',r:p=>pc1(p.vem)},
+ {k:'vwd',l:'Wounded ÷ power',r:p=>pc1(p.vwd)},
+ {k:'vhl',l:'Healed ÷ power',r:p=>pc1(p.vhl)},
+ {k:'vdd',l:'Deaths ÷ power',r:p=>pc1(p.vdd)},
+ {k:'cpw',l:'Peak power',r:p=>fmt(p.cpw)},
+ {k:'p',l:'Power',r:p=>fmt(p.p)},
 ];
 const HAC=[
  {k:'a',l:'Alliance',c:'l',r:g=>`<b>${esc(g.a)}</b>${hSel.has(g.a)?' <small style="color:var(--crim)">ours</small>':''}`},
  {k:'n',l:'Members',r:g=>g.n},
- {k:'pw',l:'Power',r:g=>fmt(g.pw)+dlt(g.dp)},
- {k:'pr',l:'Power vs peak',r:g=>pc(g.pr)},
- {k:'act',l:'Active',r:g=>`${g.act} <small style="color:var(--mut)">(${pc(g.act/g.n*100)})</small>`},
- {k:'km',l:'KvK merits',r:g=>fmt(g.km)},
- {k:'gm',l:'Merit gain',r:g=>g.gm?(g.gm>0?'+':'')+fmt(g.gm):'–'},
- {k:'mp',l:'Median merit/power',r:g=>g.mp==null?'–':g.mp.toFixed(1)+'%'},
- {k:'bad',l:'Need attention',r:g=>g.bad?`<b style="color:#c0392b">${g.bad}</b>`:'0'},
+ {k:'pw',l:'Power',r:g=>fmt(g.pw)},
+ {k:'em',l:'Enemy merits (KvK)',r:g=>fmt(g.em)},
+ {k:'f',l:'Fought',r:g=>`${g.f} <small style="color:var(--mut)">(${g.n?Math.round(g.f/g.n*100):0}%)</small>`},
+ {k:'md',l:'Median score',r:g=>g.md==null?'–':g.md.toFixed(1)},
+ {k:'k0',l:'Keep',r:g=>g.k0},
+ {k:'k1',l:'Watch',r:g=>g.k1},
+ {k:'k2',l:'Kick candidates',r:g=>g.k2?`<b style="color:#c0392b">${g.k2}</b>`:'0'},
 ];
 function drawHal(){const al=hAlliances();hSel=new Set([...hSel].filter(a=>al.includes(a)));
   $('hal').innerHTML=al.length?'<span class="hl">Our alliances:</span>'+al.slice(0,40).map(a=>`<label class="hchip ${hSel.has(a)?'on':''}"><input type="checkbox" data-al="${esc(a)}"${hSel.has(a)?' checked':''}>${esc(a)}</label>`).join('')+(hSel.size?'':'<span class="hl">None ticked: showing the whole kingdom.</span>'):'<span class="hl">No alliances in this kingdom\'s scan.</span>'}
 function drawHealth(){
-  const S=hScope(),ina=hNum('hi',3);
-  const minP=hNum('hp',30)*1e6,big=S.filter(p=>(p.p||0)>=minP);
-  const ctx={ina,minP,lowR:hNum('hr',75),lowM:hNum('hm',50)/100,medMp:median(big.filter(p=>p.ago<=ina).map(p=>p.mp)),medKm:median(big.map(p=>p.km||0)),medGain:median(big.map(p=>p.gm2))};
-  S.forEach(p=>{p.iss=hIssues(p,ctx);p.sev=p.iss.reduce((a,i)=>a+i.s,0)});
-  const k=hkSel.value,kd=D.kd[k]||{},bad=S.filter(p=>p.sev>0);
-  const sum=(a,f)=>a.reduce((s,p)=>s+(f(p)||0),0);
-  const pw=sum(S,p=>p.p),tp=sum(S,p=>Math.max(p.tp||0,p.p||0)),act=S.filter(p=>p.ll&&p.ago<=ina).length,gd=S.find(p=>p.gd)?.gd;
-  $('hinfo').textContent=`#${k} · scan ${kd.at?kd.at.slice(0,10):'–'} · ${hSel.size?[...hSel].join(', '):'whole kingdom'}`+(api.homeBy?` · saved by ${memName(api.homeBy.by)}`:' · not saved for the team yet');
-  $('hkpi').innerHTML=[[S.length.toLocaleString(),'members'],[fmt(pw)+' '+(sum(S,p=>p.dp)?`<small style="font-size:13px">${dlt(sum(S,p=>p.dp))}</small>`:''),'total power · since last scan'],[pc(tp?pw/tp*100:null),'power vs peak'],[`${act} <small style="font-size:13px;color:var(--mut)">${pc(S.length?act/S.length*100:null)}</small>`,`active last ${ina} days`],[fmt(sum(S,p=>p.km)),'KvK merits'],[(sum(S,p=>p.gm2)>0?'+':'')+fmt(sum(S,p=>p.gm2)),`merit gain${gd?` · ${gd}d`:''}`],[`<em style="font-style:normal;color:${bad.some(p=>p.iss.some(i=>i.s>1))?'#e5533d':'inherit'}">${bad.filter(p=>p.iss.some(i=>i.s>1)).length}</em> <small style="font-size:13px;color:var(--mut)">+${bad.filter(p=>!p.iss.some(i=>i.s>1)).length} to check</small>`,'serious issues']].map(([b,s])=>`<div class="kpi"><b>${b}</b><span>${s}</span></div>`).join('');
+  const o={keep:hNum('hk',40),kick:hNum('hx',20),top:Math.min(50,Math.max(1,hNum('hlv',5))),minP:hNum('hz',20)*1e6};
+  contrib(KP,o.top);KP.forEach(p=>hAdvise(p,o));
+  const S=hScope(),kd=D.kd[HOME_K]||{},cnt=a=>i=>a.filter(p=>p.adv===i).length;
+  const sum=(a,f)=>a.reduce((s,p)=>s+(f(p)||0),0),fought=S.filter(p=>p.cs!=null),farms=S.filter(p=>p.cs==null&&p.adv==null).length;
+  $('hinfo').textContent=`#${HOME_K} · scan ${kd.at?kd.at.slice(0,10):'–'} · ${hSel.size?[...hSel].join(', '):'whole kingdom'}`+(api.homeBy?` · saved by ${memName(api.homeBy.by)}`:' · not saved for the team yet');
+  const tiers=['S','A','B','C','D'].map(t=>`${t} ${fought.filter(p=>p.ct===t).length}`).join(' · ');
+  const c=cnt(S);
+  $('hkpi').innerHTML=[[S.length.toLocaleString(),`members · ${farms} small farms hidden`],[`${fought.filter(p=>p.cg==='T5').length} / ${fought.filter(p=>p.cg==='T4').length}`,'fought · T5 / T4'],[fmt(sum(S,p=>p.em)),'enemy merits (KvK)'],[`<small style="font-size:15px">${tiers}</small>`,'tiers'],[c(0),'keep'],[c(1),'watch'],[`<em style="font-style:normal;color:${c(2)?'#e5533d':'inherit'}">${c(2)}</em>`,'kick candidates']].map(([v,l])=>`<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join('');
   // alliances of the kingdom
-  const g={};P.filter(p=>p.k==k&&p.a).forEach(p=>{const x=g[p.a]||(g[p.a]={a:p.a,ps:[],n:0,pw:0,tp:0,dp:0,act:0,km:0,gm:0,bad:0});x.ps.push(p);x.n++;x.pw+=p.p||0;x.tp+=Math.max(p.tp||0,p.p||0);x.dp+=p.dp||0;x.act+=p.ll&&p.ago<=ina?1:0;x.km+=p.km||0;x.gm+=p.gm2||0});
-  const AL=Object.values(g).map(x=>{x.pr=x.tp?x.pw/x.tp*100:null;x.mp=median(x.ps.filter(p=>p.ago<=ina).map(p=>p.mp));x.bad=x.ps.filter(p=>hIssues(p,ctx).length).length;return x}).sort((a,b)=>(hSel.has(b.a)-hSel.has(a.a))||b.pw-a.pw).slice(0,25);
+  const g={};KP.filter(p=>p.a).forEach(p=>{const x=g[p.a]||(g[p.a]={a:p.a,ps:[],n:0,pw:0,em:0,f:0,k0:0,k1:0,k2:0});x.ps.push(p);x.n++;x.pw+=p.p||0;x.em+=p.em||0;if(p.cs!=null)x.f++;if(p.adv!=null)x['k'+p.adv]++});
+  const AL=Object.values(g).map(x=>{x.md=median(x.ps.map(p=>p.cs));return x}).sort((a,b)=>(hSel.has(b.a)-hSel.has(a.a))||b.pw-a.pw).slice(0,25);
   $('hath').innerHTML='<tr>'+HAC.map(c=>`<th class="${c.c||''}">${c.l}</th>`).join('')+'</tr>';
   $('hatb').innerHTML=AL.map(x=>'<tr>'+HAC.map(c=>`<td class="${c.c||''}">${c.r(x)}</td>`).join('')+'</tr>').join('')||`<tr><td class="l" colspan="${HAC.length}">No alliances in this kingdom.</td></tr>`;
-  // top merit gainers
-  const top=S.filter(p=>p.gm2>0).sort((a,b)=>b.gm2-a.gm2).slice(0,8);
-  $('htop').innerHTML=top.map(p=>`<button class="chip" data-pk="${esc(key(p))}" title="${esc(p.n)}">${p.fire?'🔥':''}${esc(p.n)} <small>+${fmt(p.gm2)}</small></button>`).join('')||'<span class="note">No merit gain data yet for this scope.</span>';
+  // best fighters
+  const top=gr=>fought.filter(p=>p.cg===gr).sort((a,b)=>b.cs-a.cs).slice(0,10);
+  const chips=gr=>top(gr).map(p=>`<button class="chip" data-pk="${esc(key(p))}" title="${esc(p.n)} · ${gr} rank ${p.crk}">${esc(p.n)} <small>${gr} · ${p.cs.toFixed(1)} ${p.ct}</small></button>`).join('');
+  $('htop').innerHTML=(chips('T5')+chips('T4'))||'<span class="note">Nobody in this scope has enemy merits yet.</span>';
   // members
-  HROWS=($('hall').checked?S:bad).slice();
-  HROWS.sort((a,b)=>{const x=a[hSortK],y=b[hSortK];const r=typeof x==='string'||typeof y==='string'?hSortD*String(x??'').localeCompare(String(y??'')):hSortD*((x??-Infinity)-(y??-Infinity));return r||(b.p||0)-(a.p||0)});
-  const red=bad.filter(p=>p.iss.some(i=>i.s>1)).length;$('hcnt').textContent=`${bad.length} of ${S.length} members need attention: ${red} serious, ${bad.length-red} worth a look`+($('hall').checked?' · showing everyone':'');
+  const show=$('hshow').value,grp=$('hgrp').value,want={keep:0,watch:1,kick:2}[show];
+  HROWS=S.filter(p=>(show==='all'?(p.adv!=null||p.cs!=null):p.adv===want)&&(!grp||p.cg===grp));
+  HROWS.sort((a,b)=>{const x=a[hSortK],y=b[hSortK];const r=typeof x==='string'||typeof y==='string'?hSortD*String(x??'').localeCompare(String(y??'')):hSortD*((x??-Infinity)-(y??-Infinity));return r||(b.cpw||0)-(a.cpw||0)});
+  $('hcnt').textContent=`${HROWS.length} of ${S.length} members · keep ${c(0)} · watch ${c(1)} · kick candidates ${c(2)}`;
   $('hth').innerHTML='<tr>'+HC.map(c=>`<th class="${c.c||''} ${c.k===hSortK?'s':''}" data-k="${c.k}">${c.l}${c.k===hSortK?(hSortD<0?' ↓':' ↑'):''}</th>`).join('')+'</tr>';
-  $('htb').innerHTML=HROWS.slice(0,400).map(p=>'<tr>'+HC.map(c=>`<td class="${c.c||''}">${c.r(p)}</td>`).join('')+'</tr>').join('')||`<tr><td class="l" colspan="${HC.length}">${S.length?'Nobody needs attention with these settings. 👍':'No #878 players in the latest scan yet.'}</td></tr>`;
-  const b=$('hbd');b.textContent=bad.length;b.hidden=!bad.length;
+  $('htb').innerHTML=HROWS.slice(0,500).map(p=>'<tr>'+HC.map(c=>`<td class="${c.c||''}">${c.r(p)}</td>`).join('')+'</tr>').join('')||`<tr><td class="l" colspan="${HC.length}">${S.length?'Nobody in this list with these settings.':'No #878 players in the latest scan yet.'}</td></tr>`;
+  const b=$('hbd');b.textContent=c(2);b.hidden=!c(2);
 }
-['hi','hr','hm','hp'].forEach(id=>$(id).addEventListener('input',()=>{clearTimeout(atm);atm=setTimeout(drawHealth,200)}));
-$('hall').addEventListener('change',drawHealth);
+['hk','hx','hlv','hz'].forEach(id=>$(id).addEventListener('input',()=>{clearTimeout(atm);atm=setTimeout(drawHealth,200)}));
+$('hshow').addEventListener('change',()=>{const v=$('hshow').value;hSortK=v==='kick'?'cpw':'cs';hSortD=-1;drawHealth()});
+$('hgrp').addEventListener('change',drawHealth);
 $('hal').addEventListener('change',e=>{const c=e.target.closest('[data-al]');if(!c)return;if(c.checked)hSel.add(c.dataset.al);else hSel.delete(c.dataset.al);drawHal();drawHealth()});
-$('hth').addEventListener('click',e=>{const t=e.target.closest('th');if(!t)return;const k=t.dataset.k;if(hSortK===k)hSortD=-hSortD;else{hSortK=k;hSortD=(k==='n'||k==='a')?1:-1}drawHealth()});
+$('hth').addEventListener('click',e=>{const t=e.target.closest('th');if(!t)return;const k=t.dataset.k;if(hSortK===k)hSortD=-hSortD;else{hSortK=k;hSortD=(k==='n'||k==='a'||k==='crk')?1:-1}drawHealth()});
 ['htb','htop'].forEach(id=>$(id).addEventListener('click',e=>{const c=e.target.closest('[data-pk]');if(!c)return;const p=PK[c.dataset.pk];if(p)open(p)}));
 $('hcopy').addEventListener('click',e=>copyTxt(HROWS.map(p=>p.id).join('\n'),e.currentTarget,'Copy IDs'));
-$('hsave').addEventListener('click',async e=>{const v={k:HOME_K,al:[...hSel],hi:hNum('hi',3),hr:hNum('hr',75),hm:hNum('hm',50),hp:hNum('hp',30)};const err=await api.saveHome(v);if(err)return api.toast('Could not save: '+err.message);Object.assign(HOME,v);api.toast('Saved: the whole team now sees this view');drawHealth()});
+$('hsave').addEventListener('click',async e=>{const v={k:HOME_K,al:[...hSel],hk:hNum('hk',40),hx:hNum('hx',20),lv:hNum('hlv',5),hz:hNum('hz',20)};const err=await api.saveHome(v);if(err)return api.toast('Could not save: '+err.message);Object.assign(HOME,v);api.toast('Saved: the whole team now sees this view');drawHealth()});
 drawHal();
 if(D.kd[HOME_K])drawHealth();else{$('hbd').hidden=true;$('hinfo').textContent='#878 is not in the latest scan yet.'}
 
