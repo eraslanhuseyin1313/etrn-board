@@ -126,7 +126,7 @@ export async function ingest(sb, data, opts = {}) {
       if (e && /gain_days/.test(e.message)) { delete rec.gain_days; ({ error: e } = await sb.from('kingdom_scans').upsert(rec)); }
       if (e) throw new Error('save failed: ' + e.message);
       log(`#${kingdom}: ${rec.n} players (scan ${r.at}${gainDays ? `, gains over ${gainDays}d` : ''})`);
-      r.rows.forEach(row => ALL.push({ row, gainDays }));
+      r.rows.forEach(row => ALL.push({ row, gainDays, at: Date.parse(r.at) }));
       ref = Math.max(ref, Date.parse(r.at));
       ok++;
     } catch (err) {
@@ -150,16 +150,16 @@ async function postDiscord(sb, { ok, failed, ALL, ref, log, webhook, boardUrl })
   if (!WEBHOOK) { const { data } = await sb.from('app_settings').select('value').eq('key', 'discord_webhook').maybeSingle(); WEBHOOK = (data && data.value || '').trim(); }
   if (!/^https:\/\/(discord|discordapp)\.com\/api\/webhooks\//.test(WEBHOOK)) { log('Discord: no webhook link set on the site, skipped.'); return; }
   if (!ALL.length) return;
-  const P = ALL.map(({ row, gainDays }) => ({
+  const P = ALL.map(({ row, gainDays, at }) => ({
     k: row[0], id: row[1], n: String(row[2] ?? ''), a: String(row[3] ?? ''), p: row[5] || 0, tp: row[6] || 0, m: row[8] || 0 /* KvK merits */, em: row[9] || 0, kill: row[17] || 0,
-    ll: row[I.ll], gm: row[52] ?? row[48], gk: row[53] ?? row[49], gd: gainDays || 1,
+    ll: row[I.ll], at: at || ref, gm: row[52] ?? row[48], gk: row[53] ?? row[49], gd: gainDays || 1,
   }));
-  P.forEach(p => { p.ago = p.ll ? (ref - p.ll) / 864e5 : 999; const peak = Math.max(p.tp, p.p); /* enemy merits vs peak power */ p.pk = peak; p.mp = peak > 0 ? p.em / peak * 100 : 0; });
+  P.forEach(p => { p.ago = p.ll ? Math.max(0, (p.at - p.ll) / 864e5) : 999; /* days before that kingdom's own scan */ const peak = Math.max(p.tp, p.p); /* enemy merits vs peak power */ p.pk = peak; p.mp = peak > 0 ? p.em / peak * 100 : 0; });
   const pct = key => { const v = P.map(p => p[key] || 0).sort((a, b) => a - b), n = v.length; return x => { let lo = 0, hi = n; while (lo < hi) { const m = (lo + hi) >> 1; if (v[m] < (x || 0)) lo = m + 1; else hi = m; } return lo / n; }; };
-  const pm = pct('m'), pp = pct('pk'), pr = pct('mp'), pe = pct('em'), pgm = pct('gm'), pgk = pct('gk');
+  const pgm = pct('gm'), pgk = pct('gk');
+  const lg = (v, lo, hi) => !(v > lo) ? 0 : v >= hi ? 1 : Math.log(v / lo) / Math.log(hi / lo);
   P.forEach(p => {
-    const a = p.ago <= 3 ? 1 : p.ago <= 7 ? .85 : p.ago <= 30 ? .6 : .3;
-    p.sc = Math.round(100 * a * (.35 * pm(p.m) + .25 * pe(p.em) + .2 * pr(p.mp) + .2 * pp(p.pk)));
+    p.sc = Math.round(100 * (.35 * lg(p.m, 1e6, 1e8) + .3 * lg(p.em, 1e6, 1e8) + .25 * Math.min(p.mp / 50, 1) + .1 * lg(p.pk, 2e7, 3e8)));
     p.fighter = p.ago <= 3 && ((p.gm > 0 && pgm(p.gm) >= .97) || (p.gk > 0 && pgk(p.gk) >= .97));
   });
   const marks = {}, posted = new Set();
