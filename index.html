@@ -528,8 +528,10 @@ const out=async()=>{await sb.auth.signOut();location.reload()};
 $('gout').onclick=out;$('logout').onclick=out;
 
 async function all(q){let out=[],i=0;for(;;){const {data,error}=await q().range(i,i+999);if(error)throw error;out=out.concat(data);if(data.length<1000)return out;i+=1000}}
-const SAVED={},META={};const api={SL:new Set(),IG:new Set(),NT:{},ST:{},AS:{},SA:{},members:[],filters:[],v2:false,me:'',meta:k=>META[k],refresh:()=>{},filtersChanged:()=>{}};
-const take=r=>{const k=r.pkey;SAVED[k]={shortlist:!!r.shortlist,ignored:!!r.ignored,status:r.status||'',note:r.note||'',assignee:r.assignee||'',status_at:r.status_at||null};META[k]={by:r.updated_by,at:r.updated_at};
+const SAVED={},META={};const api={SL:new Set(),IG:new Set(),NT:{},ST:{},AS:{},SA:{},MK:{},members:[],filters:[],v2:false,me:'',meta:k=>META[k],refresh:()=>{},filtersChanged:()=>{}};
+// A player keeps the same ID after moving kingdom, so marks are looked up by ID (MK: ID -> saved key; the newest mark wins).
+const idOf=k=>k.slice(k.indexOf(':')+1);
+const take=r=>{const k=r.pkey;{const i=idOf(k),c=api.MK[i];if(!c||c===k||!META[c]||Date.parse(r.updated_at)>=Date.parse(META[c].at))api.MK[i]=k}SAVED[k]={shortlist:!!r.shortlist,ignored:!!r.ignored,status:r.status||'',note:r.note||'',assignee:r.assignee||'',status_at:r.status_at||null};META[k]={by:r.updated_by,at:r.updated_at};
   r.shortlist?api.SL.add(k):api.SL.delete(k);r.ignored?api.IG.add(k):api.IG.delete(k);if(r.note)api.NT[k]=r.note;else delete api.NT[k];if(r.status)api.ST[k]=r.status;else delete api.ST[k];
   if(r.assignee)api.AS[k]=r.assignee;else delete api.AS[k];if(r.status_at)api.SA[k]=r.status_at;else delete api.SA[k]};
 let st;api.sync=()=>{clearTimeout(st);st=setTimeout(syncNow,350)};
@@ -655,7 +657,9 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 function startBoard(D,api){
 const F=D.fields, IX={}; F.forEach((f,i)=>IX[f]=i);
 const FAC={1:'League of Order',2:'Wilderburg',3:'Springwardens'};
-const P=D.rows.map(r=>{const o={};F.forEach((f,i)=>o[f]=r[i]);return o});
+let P=D.rows.map(r=>{const o={};F.forEach((f,i)=>o[f]=r[i]);return o});
+// A player who moved can still be in the older scan of the old kingdom: keep only the newest scan's row.
+{const at=p=>Date.parse((D.kd[p.k]||{}).at)||0,by=new Map();P.forEach(p=>{const c=by.get(String(p.id));if(!c||at(p)>at(c))by.set(String(p.id),p)});P=P.filter(p=>by.get(String(p.id))===p)}
 const REF=D.ref;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{if(n==null||isNaN(n))return'–';const a=Math.abs(n);return a>=1e12?(n/1e12).toFixed(2)+'T':a>=1e9?(n/1e9).toFixed(2)+'B':a>=1e6?(n/1e6).toFixed(1)+'M':a>=1e3?(n/1e3).toFixed(1)+'K':String(Math.round(n))};
@@ -673,7 +677,7 @@ P.forEach(p=>{p.sc=Math.round(100*(.35*lg(p.km,1e6,1e8)+.3*lg(p.em,1e6,1e8)+.25*
 P.forEach(p=>{const kd=D.kd[p.k]||{};p.gm2=p.gm!=null?p.gm:p.dm;p.gk2=p.gk!=null?p.gk:p.dk;p.gd=p.gm!=null?(kd.gd||null):(p.dm!=null?1:null)});
 const pgm=pct('gm2'),pgk=pct('gk2');
 P.forEach(p=>{p.fire=p.ago<=3&&((p.gm2>0&&pgm(p.gm2)>=.97)||(p.gk2>0&&pgk(p.gk2)>=.97))?1:0});
-const PK={};P.forEach(p=>PK[p.k+':'+p.id]=p);
+const PID={};P.forEach(p=>PID[p.id]=p);const idOf=k=>k.slice(k.indexOf(':')+1),pOf=k=>PID[idOf(k)];
 const scCol=s=>`hsl(${Math.round(200-200*s/100)} ${40+s/2.5}% ${s>60?42:48}%)`;
 
 // header
@@ -688,15 +692,16 @@ document.getElementById('kpis').innerHTML=[[P.length.toLocaleString(),'players']
 // shortlist
 const SL=api.SL,IG=api.IG,NT=api.NT;
 const saveSL=api.sync,saveIG=api.sync,saveNT=api.sync;
-const noteOf=p=>NT[p.k+':'+p.id]||'';
+// the key a player's marks are saved under; it keeps the kingdom they were first marked in
+const key=p=>api.MK[p.id]||p.k+':'+p.id;
+const noteOf=p=>NT[key(p)]||'';
 const STS=[['','—'],['todo','To contact'],['sent','Messaged'],['talk','In talks'],['no','Declined'],['done','Joined']];
 const STN=Object.fromEntries(STS);const STC={todo:'s1',sent:'s2',talk:'s3',no:'s4',done:'s5'};
 const ST=api.ST;
 const saveST=api.sync;
-const stOf=p=>ST[p.k+':'+p.id]||'';
+const stOf=p=>ST[key(p)]||'';
 const stSel=(k,v,id)=>`<select class="stsel ${STC[v]||''}" ${id?`id="${id}"`:''} data-st="${esc(k)}" aria-label="Status">${STS.map(([a,b])=>`<option value="${a}"${a===v?' selected':''}>${b}</option>`).join('')}</select>`;
 async function copyTxt(t,btn,label){let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch(e){try{const x=document.createElement('textarea');x.value=t;document.body.appendChild(x);x.select();ok=document.execCommand('copy');x.remove()}catch(_){}}if(btn){btn.textContent=ok?'Copied':'Copy failed';btn.classList.toggle('ok',ok);setTimeout(()=>{btn.textContent=label;btn.classList.remove('ok')},1200)}return ok}
-const key=p=>p.k+':'+p.id;
 const AS=api.AS,SA=api.SA;
 const asOf=p=>AS[key(p)]||'';
 const memName=e=>e?e.split('@')[0]:'';
@@ -1027,7 +1032,7 @@ function drawAll(){const q=$('aq').value.trim().toLowerCase(),k=$('ak').value,mn
   $('atb').innerHTML=AROWS.slice(aPage*PS,aPage*PS+PS).map(g=>{g.top=g.ps.filter(p=>!IG.has(key(p))).sort((a,b)=>b.sc-a.sc).slice(0,3);return '<tr>'+AC.map(c=>`<td class="${c.c||''}">${c.r(g)}</td>`).join('')+'</tr>'}).join('')||`<tr><td class="l" colspan="${AC.length}">No alliances match these filters.</td></tr>`;
   $('apgi').textContent=`Page ${aPage+1} of ${pages}`;$('aprev').disabled=aPage===0;$('anext').disabled=aPage>=pages-1}
 $('ath').addEventListener('click',e=>{const t=e.target.closest('th');if(!t)return;const c=AC.find(c=>c.k===t.dataset.k);if(!c||c.nosort)return;if(aSortK===c.k)aSortD=-aSortD;else{aSortK=c.k;aSortD=(c.k==='a'||c.k==='k')?1:-1}aPage=0;drawAll()});
-$('atb').addEventListener('click',e=>{const c=e.target.closest('[data-pk]');if(c){const p=PK[c.dataset.pk];if(p)open(p);return}
+$('atb').addEventListener('click',e=>{const c=e.target.closest('[data-pk]');if(c){const p=pOf(c.dataset.pk);if(p)open(p);return}
   const g=e.target.closest('[data-go]');if(g){['q','jql','fp','fpx','fm','fkl','fmp'].forEach(i=>$(i).value='');$('fk').value=g.dataset.go;$('q').value=g.dataset.ga;page=0;location.hash='';window.scrollTo(0,0)}});
 let atm;$('aq').addEventListener('input',()=>{clearTimeout(atm);atm=setTimeout(()=>{aPage=0;drawAll()},200)});$('an').addEventListener('input',()=>{aPage=0;drawAll()});$('ak').addEventListener('change',()=>{aPage=0;drawAll()});
 $('aprev').onclick=()=>{aPage--;drawAll()};$('anext').onclick=()=>{aPage++;drawAll()};
@@ -1036,13 +1041,13 @@ $('aprev').onclick=()=>{aPage--;drawAll()};$('anext').onclick=()=>{aPage++;drawA
 const MCOL=[['sent','Messaged'],['talk','In talks'],['done','Joined'],['no','Declined']];
 const since=t=>{if(!t)return'';const d=Math.floor((Date.now()-Date.parse(t))/864e5);return d<1?'today':d===1?'1 day':d+' days'};
 function drawMig(){const q=$('mq').value.trim().toLowerCase(),k=$('mk').value,as=$('mas').value;
-  const list=Object.keys(ST).filter(kk=>MIG.includes(ST[kk])).map(kk=>PK[kk]||{stub:1,k:kk.split(':')[0],id:kk.split(':').slice(1).join(':'),n:'(not in the current data)',a:'',sc:0,p:0,m:0,kill:0,fire:0})
+  const list=Object.keys(ST).filter(kk=>MIG.includes(ST[kk])&&(api.MK[idOf(kk)]||kk)===kk).map(kk=>pOf(kk)||{stub:1,k:kk.split(':')[0],id:idOf(kk),n:'Player '+idOf(kk),a:'',sc:0,p:0,m:0,kill:0,fire:0})
     .filter(p=>{const kk=key(p),a=AS[kk]||'',nt=(NT[kk]||'').toLowerCase();return(!k||p.k==k)&&(!as||(as==='me'?a===api.me:as==='none'?!a:a===as))&&(!q||String(p.n).toLowerCase().includes(q)||String(p.id)===q||String(p.a||'').toLowerCase().includes(q)||nt.includes(q))})
     .sort((a,b)=>String(SA[key(b)]||'').localeCompare(String(SA[key(a)]||'')));
   $('kb').innerHTML=MCOL.map(([c,l])=>{const cs=list.filter(p=>ST[key(p)]===c);return `<div class="kcol c-${c}" data-col="${c}"><h3>${l}<span>${cs.length}</span></h3>${cs.map(p=>{const kk=key(p),m=api.meta(kk);return `<div class="card c-${c}" draggable="true" data-k="${esc(kk)}">
       <div class="t"><b>${p.fire?'<span class="fire" title="Active fighter">🔥</span>':''}${esc(p.n)}</b>${p.stub?'':`<span class="sc" style="background:${scCol(p.sc)}">${p.sc}</span>`}</div>
-      <div class="m">ID ${esc(p.id)} · #${esc(p.k)}${p.a?' · '+esc(p.a):''}</div>
-      ${p.stub?'':`<div class="s">${fmt(p.p)} power · ${fmt(p.km)} KvK merits · ${fmt(p.kill)} kills</div>`}
+      <div class="m">ID ${esc(p.id)} · ${kk.split(':')[0]!=p.k?`#${esc(kk.split(':')[0])} → `:''}#${esc(p.k)}${p.a?' · '+esc(p.a):''}</div>
+      ${p.stub?'<div class="m">Not found in the latest scans</div>':`<div class="s">${fmt(p.p)} power · ${fmt(p.km)} KvK merits · ${fmt(p.kill)} kills</div>`}
       <div class="c">${stSel(kk,ST[kk])}${asSel(kk,AS[kk]||'')}</div>
       ${NT[kk]?`<div class="nt">${esc(NT[kk].slice(0,140))}</div>`:''}
       <div class="ag">${SA[kk]?'In this stage: '+since(SA[kk]):''}${m&&m.by?' · '+esc(memName(m.by)):''}</div></div>`}).join('')||'<div class="kempty">No players in this column.</div>'}</div>`}).join('');
@@ -1053,7 +1058,7 @@ kb.addEventListener('dragend',e=>{const c=e.target.closest('.card');if(c)c.class
 kb.addEventListener('dragover',e=>{const col=e.target.closest('.kcol');if(!col||!dragK)return;e.preventDefault();kb.querySelectorAll('.over').forEach(x=>x!==col&&x.classList.remove('over'));col.classList.add('over')});
 kb.addEventListener('drop',e=>{const col=e.target.closest('.kcol');if(!col||!dragK)return;e.preventDefault();const k=dragK;dragK=null;if(ST[k]!==col.dataset.col){setSt(k,col.dataset.col);P.forEach(p=>p.st=stOf(p))}drawMig()});
 kb.addEventListener('change',e=>{const a=e.target.closest('.assel');if(a){setAs(a.dataset.as,a.value);drawMig();return}const s=e.target.closest('.stsel');if(s){setSt(s.dataset.st,s.value);P.forEach(p=>p.st=stOf(p));drawMig()}});
-kb.addEventListener('click',e=>{if(e.target.closest('select'))return;const c=e.target.closest('.card');if(!c)return;const p=PK[c.dataset.k];if(p)open(p)});
+kb.addEventListener('click',e=>{if(e.target.closest('select'))return;const c=e.target.closest('.card');if(!c)return;const p=pOf(c.dataset.k);if(p)open(p)});
 let mtm;$('mq').addEventListener('input',()=>{clearTimeout(mtm);mtm=setTimeout(drawMig,200)});['mk','mas'].forEach(id=>$(id).addEventListener('change',drawMig));
 {const ms=api.members;['fas','mas'].forEach(id=>{const sel=$(id);ms.forEach(m=>{const o=document.createElement('option');o.value=m;o.textContent=memName(m);sel.appendChild(o)})});if(!api.v2)['fas','mas'].forEach(id=>$(id).closest('label').hidden=true)}
 
@@ -1150,7 +1155,7 @@ $('hshow').addEventListener('change',()=>{const v=$('hshow').value;hSortK=v==='k
 $('hgrp').addEventListener('change',drawHealth);
 $('hal').addEventListener('change',e=>{const c=e.target.closest('[data-al]');if(!c)return;if(c.checked)hSel.add(c.dataset.al);else hSel.delete(c.dataset.al);drawHal();drawHealth()});
 $('hth').addEventListener('click',e=>{const t=e.target.closest('th');if(!t)return;const k=t.dataset.k;if(hSortK===k)hSortD=-hSortD;else{hSortK=k;hSortD=(k==='n'||k==='a'||k==='crk')?1:-1}drawHealth()});
-['htb','htop'].forEach(id=>$(id).addEventListener('click',e=>{const c=e.target.closest('[data-pk]');if(!c)return;const p=PK[c.dataset.pk];if(p)open(p)}));
+['htb','htop'].forEach(id=>$(id).addEventListener('click',e=>{const c=e.target.closest('[data-pk]');if(!c)return;const p=pOf(c.dataset.pk);if(p)open(p)}));
 $('hcopy').addEventListener('click',e=>copyTxt(HROWS.map(p=>p.id).join('\n'),e.currentTarget,'Copy IDs'));
 $('hsave').addEventListener('click',async e=>{const v={k:HOME_K,al:[...hSel],hk:hNum('hk',40),hx:hNum('hx',20),lv:hNum('hlv',5),hz:hNum('hz',20)};const err=await api.saveHome(v);if(err)return api.toast('Could not save: '+err.message);Object.assign(HOME,v);api.toast('Saved: the whole team now sees this view');drawHealth()});
 drawHal();

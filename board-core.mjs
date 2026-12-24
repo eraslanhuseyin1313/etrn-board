@@ -150,10 +150,13 @@ async function postDiscord(sb, { ok, failed, ALL, ref, log, webhook, boardUrl })
   if (!WEBHOOK) { const { data } = await sb.from('app_settings').select('value').eq('key', 'discord_webhook').maybeSingle(); WEBHOOK = (data && data.value || '').trim(); }
   if (!/^https:\/\/(discord|discordapp)\.com\/api\/webhooks\//.test(WEBHOOK)) { log('Discord: no webhook link set on the site, skipped.'); return; }
   if (!ALL.length) return;
-  const P = ALL.map(({ row, gainDays, at }) => ({
+  let P = ALL.map(({ row, gainDays, at }) => ({
     k: row[0], id: row[1], n: String(row[2] ?? ''), a: String(row[3] ?? ''), p: row[5] || 0, tp: row[6] || 0, m: row[8] || 0 /* KvK merits */, em: row[9] || 0, kill: row[17] || 0,
     ll: row[I.ll], at: at || ref, gm: row[52] ?? row[48], gk: row[53] ?? row[49], gd: gainDays || 1,
   }));
+  // Players keep their ID when they move kingdom: use only the newest scan's row, and match marks by ID.
+  { const by = new Map(); P.forEach(p => { const c = by.get(String(p.id)); if (!c || p.at > c.at) by.set(String(p.id), p); }); P = P.filter(p => by.get(String(p.id)) === p); }
+  const idOf = k => k.slice(k.indexOf(':') + 1);
   P.forEach(p => { p.ago = p.ll ? Math.max(0, (p.at - p.ll) / 864e5) : 999; /* days before that kingdom's own scan */ const peak = Math.max(p.tp, p.p); /* enemy merits vs peak power */ p.pk = peak; p.mp = peak > 0 ? p.em / peak * 100 : 0; });
   const pct = key => { const v = P.map(p => p[key] || 0).sort((a, b) => a - b), n = v.length; return x => { let lo = 0, hi = n; while (lo < hi) { const m = (lo + hi) >> 1; if (v[m] < (x || 0)) lo = m + 1; else hi = m; } return lo / n; }; };
   const pgm = pct('gm'), pgk = pct('gk');
@@ -164,16 +167,16 @@ async function postDiscord(sb, { ok, failed, ALL, ref, log, webhook, boardUrl })
   });
   const marks = {}, posted = new Set();
   for (let i = 0; ; i += 1000) {
-    const { data } = await sb.from('player_marks').select('pkey,status,ignored').range(i, i + 999);
-    (data || []).forEach(m => marks[m.pkey] = m); if (!data || data.length < 1000) break;
+    const { data } = await sb.from('player_marks').select('pkey,status,ignored').order('pkey').range(i, i + 999);
+    (data || []).forEach(m => { if (m.ignored || m.status) marks[idOf(m.pkey)] = m; }); if (!data || data.length < 1000) break;
   }
   const since = new Date(Date.now() - 14 * 864e5).toISOString();
   for (let i = 0; ; i += 1000) {
     const { data } = await sb.from('discord_posted').select('pkey').gt('posted_at', since).range(i, i + 999);
-    (data || []).forEach(m => posted.add(m.pkey)); if (!data || data.length < 1000) break;
+    (data || []).forEach(m => posted.add(idOf(m.pkey))); if (!data || data.length < 1000) break;
   }
   const fmt = n => { if (n == null || isNaN(n)) return '–'; const a = Math.abs(n); return a >= 1e9 ? (n / 1e9).toFixed(2) + 'B' : a >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : a >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(Math.round(n)); };
-  const pick = P.filter(p => { const k = p.k + ':' + p.id, m = marks[k]; return p.fighter && p.sc >= 50 && !posted.has(k) && !(m && (m.ignored || m.status)); })
+  const pick = P.filter(p => { const k = String(p.id), m = marks[k]; return p.fighter && p.sc >= 50 && !posted.has(k) && !(m && (m.ignored || m.status)); })
     .sort((a, b) => b.sc - a.sc).slice(0, 10);
   const head = `**Gece taraması bitti:** ${ok} krallık, ${P.length.toLocaleString('tr-TR')} oyuncu${failed.length ? ` · başarısız: ${failed.join(', ')}` : ''}.`;
   const embeds = pick.length ? [{
