@@ -135,13 +135,13 @@ button,input,select{font:inherit;font-size:16px;color:inherit}
       <label>Min merit/power, KvK (%)<input id="fmp" type="number" min="0" step="5" placeholder="0"></label>
       <label>Last login within<select id="fa"><option value="">Any time</option><option value="1">1 day</option><option value="3">3 days</option><option value="7">7 days</option><option value="30">30 days</option></select></label>
       <label>Troop tier<select id="ft"><option value="">All tiers</option><option value="5">T5 only</option><option value="4">T4 only</option><option value="low">T3 or lower</option></select></label>
+      <label>Recently migrated<select id="fmv"><option value="">Show all</option><option value="hide">Hide (cannot move yet)</option><option value="only">Recently migrated only</option></select></label>
       <label>Ignored players<select id="fi"><option value="">Hide ignored</option><option value="all">Show all</option><option value="only">Ignored only</option></select></label>
       <label class="chk"><input id="fs" type="checkbox"> Shortlist only</label>
       <label class="chk"><input id="fn" type="checkbox"> With notes only</label>
       <label>Status<select id="fst"><option value="">All statuses</option><option value="none">No status</option><option value="any">Any status</option></select></label>
       <label>Assigned to<select id="fas"><option value="">Anyone</option><option value="me">Assigned to me</option><option value="none">Unassigned</option></select></label>
       <label class="chk w"><input id="ffi" type="checkbox"> 🔥 Active fighters only</label>
-      <label class="chk w"><input id="fmv" type="checkbox"> Recently migrated only</label>
     </div>
   </div>
 </section>
@@ -682,10 +682,11 @@ P.forEach(p=>{const kd=D.kd[p.k]||{};p.gm2=p.gm!=null?p.gm:p.dm;p.gk2=p.gk!=null
 const pgm=pct('gm2'),pgk=pct('gk2');
 P.forEach(p=>{p.fire=p.ago<=3&&((p.gm2>0&&pgm(p.gm2)>=.97)||(p.gk2>0&&pgk(p.gk2)>=.97))?1:0});
 const PID={};P.forEach(p=>PID[p.id]=p);const idOf=k=>k.slice(k.indexOf(':')+1),pOf=k=>PID[idOf(k)];
-// Recently migrated: first seen in the current kingdom within MVD days, and seen in another kingdom before that.
-const MVD=14;
-(api.moves||[]).forEach(([id,to,from,day])=>{const p=PID[id];if(!p||(p.k!=to&&p.k!=from))return;const d=Math.max(0,Math.floor((Date.now()-Date.parse(day))/864e5));if(d>MVD)return;p.mv=1;p.mfrom=p.k==to?from:to;p.mago=d;p.mday=day});
-const mvTag=p=>p.mv?`<span class="mvt" title="Moved from #${esc(p.mfrom)}. First seen in #${esc(p.k)} on ${esc(p.mday)}.">Recently migrated · from #${esc(p.mfrom)}</span>`:'';
+// A player cannot move again for MVD days. The count starts at the first scan that saw them in the new kingdom,
+// so the real date can be a few days earlier.
+const MVD=40;
+(api.moves||[]).forEach(([id,to,from,day])=>{const p=PID[id];if(!p||(p.k!=to&&p.k!=from))return;const d=Math.max(0,Math.floor((Date.now()-Date.parse(day))/864e5));if(d>=MVD)return;p.mv=1;p.mleft=MVD-d;p.mfrom=p.k==to?from:to;p.mago=d;p.mday=day});
+const mvTag=p=>p.mv?`<span class="mvt" title="Moved from #${esc(p.mfrom)}. First seen in #${esc(p.k)} on ${esc(p.mday)}. Can move again in ${p.mleft} days or a little sooner.">Recently migrated · from #${esc(p.mfrom)} · ${p.mleft}d left</span>`:'';
 const scCol=s=>`hsl(${Math.round(200-200*s/100)} ${40+s/2.5}% ${s>60?42:48}%)`;
 
 // header
@@ -760,10 +761,10 @@ th.addEventListener('click',e=>{const t=e.target.closest('th');if(!t)return;cons
 const $=id=>document.getElementById(id);
 const num=id=>{const v=parseFloat($(id).value);return isNaN(v)?null:v};
 function apply(){
-  const q=$('q').value.trim().toLowerCase(),k=$('fk').value,f=$('ff').value,mp=num('fp'),mx=num('fpx'),mm=num('fm'),mk=num('fkl'),mr=num('fmp'),ad=num('fa'),tr=$('ft').value,fsv=$('fst').value,so=$('fs').checked,wn=$('fn').checked,ig=$('fi').value,fas=$('fas').value,ffi=$('ffi').checked,fmv=$('fmv').checked,fut=$('fut').value;
+  const q=$('q').value.trim().toLowerCase(),k=$('fk').value,f=$('ff').value,mp=num('fp'),mx=num('fpx'),mm=num('fm'),mk=num('fkl'),mr=num('fmp'),ad=num('fa'),tr=$('ft').value,fsv=$('fst').value,so=$('fs').checked,wn=$('fn').checked,ig=$('fi').value,fas=$('fas').value,ffi=$('ffi').checked,fmv=$('fmv').value,fut=$('fut').value;
   P.forEach(p=>{p.note=noteOf(p);p.st=stOf(p);p.as=asOf(p)});
   readQuery();const igQ=!!(JQ&&JQ.used.has('ignored'));
-  rows=P.filter(p=>(!JQ||JQ.f(p))&&(!ffi||p.fire)&&(!fmv||p.mv)&&(!fas||(fas==='me'?p.as===api.me:fas==='none'?!p.as:p.as===fas))&&(!k||p.k==k)&&(!f||p.f==f)&&(!fut||p.ut===fut)&&(mp==null||(p.pk||0)>=mp*1e6)&&(mx==null||(p.pk||0)<=mx*1e6)&&(mm==null||(p.km||0)>=mm*1e6)&&(mk==null||(p.em||0)>=mk*1e6)&&(mr==null||p.mp>=mr)&&(ad==null||p.ago<=ad)&&(!tr||(tr==='low'?(p.tier||0)<=3:p.tier==tr))&&(!so||SL.has(key(p)))&&(!wn||p.note)&&(!fsv||(fsv==='none'?!p.st:fsv==='any'?!!p.st:p.st===fsv))&&(ig==='all'||(igQ&&!ig)||(ig==='only'?IG.has(key(p)):!IG.has(key(p))))&&(!q||String(p.n).toLowerCase().includes(q)||String(p.id)===q||String(p.a||'').toLowerCase().includes(q)||p.note.toLowerCase().includes(q)));
+  rows=P.filter(p=>(!JQ||JQ.f(p))&&(!ffi||p.fire)&&(!fmv||(fmv==='only')===!!p.mv)&&(!fas||(fas==='me'?p.as===api.me:fas==='none'?!p.as:p.as===fas))&&(!k||p.k==k)&&(!f||p.f==f)&&(!fut||p.ut===fut)&&(mp==null||(p.pk||0)>=mp*1e6)&&(mx==null||(p.pk||0)<=mx*1e6)&&(mm==null||(p.km||0)>=mm*1e6)&&(mk==null||(p.em||0)>=mk*1e6)&&(mr==null||p.mp>=mr)&&(ad==null||p.ago<=ad)&&(!tr||(tr==='low'?(p.tier||0)<=3:p.tier==tr))&&(!so||SL.has(key(p)))&&(!wn||p.note)&&(!fsv||(fsv==='none'?!p.st:fsv==='any'?!!p.st:p.st===fsv))&&(ig==='all'||(igQ&&!ig)||(ig==='only'?IG.has(key(p)):!IG.has(key(p))))&&(!q||String(p.n).toLowerCase().includes(q)||String(p.id)===q||String(p.a||'').toLowerCase().includes(q)||p.note.toLowerCase().includes(q)));
   const by=(a,b,sk,sd)=>{let x=a[sk],y=b[sk];if(typeof x==='string'||typeof y==='string'){if(sk!=='k')return sd*String(x??'').localeCompare(String(y??''))}x=x??-Infinity;y=y??-Infinity;if(sk==='k'){x=+x;y=+y}return x===y?0:sd*(x-y)};
   const ord=qOrd||[[sortK,sortD]];rows.sort((a,b)=>{for(const [sk,sd] of ord){const r=by(a,b,sk,sd);if(r)return r}return 0});
   drawHead();render();drawQuery();drawMap();fireAlert();
@@ -819,9 +820,10 @@ const JF={
  shortlisted:{t:'bool',d:'on the shortlist',g:p=>SL.has(key(p)),al:['shortlist']},
  ignored:{t:'bool',d:'on the ignore list',g:p=>IG.has(key(p)),al:['ignore']},
  active:{t:'bool',s:'fire',d:'🔥 active fighter',g:p=>!!p.fire,al:['fire']},
- migrated:{t:'bool',s:'mv',d:'moved kingdom in the last 14 days',g:p=>!!p.mv,al:['moved']},
+ migrated:{t:'bool',s:'mv',d:'moved in the last 40 days, cannot move again yet',g:p=>!!p.mv,al:['moved']},
  migratedfrom:{t:'num',s:'mfrom',d:'kingdom they moved from',g:p=>p.mfrom??null,al:['from']},
  migratedays:{t:'day',s:'mago',d:'days since first seen in the new kingdom',g:p=>p.mago??null},
+ daysleft:{t:'day',s:'mleft',d:'days until they can move again',g:p=>p.mleft??null},
  meritgain:{t:'big',s:'gm2',d:'merit gain, about 7 days',g:p=>p.gm2},
  killgain:{t:'big',s:'gk2',d:'kill gain, about 7 days',g:p=>p.gk2},
  kills:{t:'big',s:'kill',d:'units killed, lifetime',g:p=>p.kill||0},
@@ -881,7 +883,7 @@ function readQuery(){const t=$('jql').value.trim();if(t===jqText)return;jqText=t
 function drawQuery(){const i=$('jql'),m=$('jqm');i.classList.toggle('bad',!!jqErr);i.classList.toggle('good',!!jqText&&!jqErr);m.classList.toggle('bad',!!jqErr);
   const others=FIDS.some(id=>{if(id==='jql'||id==='fi')return false;const e=$(id);return e.type==='checkbox'?e.checked:e.value!==''});
   m.textContent=jqErr?jqErr+(JQ?' Still showing the last working query.':' The query is not applied yet.'):!jqText?'':[`${rows.length.toLocaleString()} player${rows.length===1?' matches':'s match'}.`,...JQ.hints,others?'The other filters above are also applied.':''].filter(Boolean).join(' ')}
-const JX=['type = infantry AND merits > 10M AND ratio >= 20% ORDER BY score DESC','power >= 100M AND (maxdeco > 0 OR maxpet > 0) ORDER BY maxdeco DESC, maxpet DESC','type IN (cavalry, marksman) AND tier = 5 AND status IS EMPTY','kingdom >= 1 AND kingdom <= 100 AND enemymerits > 20M','migrated = true AND power >= 100M AND status IS EMPTY ORDER BY score DESC','alliance = ETRN AND name ~ husoman','status = messaged AND assigned = me'];
+const JX=['type = infantry AND merits > 10M AND ratio >= 20% ORDER BY score DESC','power >= 100M AND (maxdeco > 0 OR maxpet > 0) ORDER BY maxdeco DESC, maxpet DESC','type IN (cavalry, marksman) AND tier = 5 AND status IS EMPTY','kingdom >= 1 AND kingdom <= 100 AND enemymerits > 20M','migrated = false AND power >= 100M AND status IS EMPTY ORDER BY score DESC','alliance = ETRN AND name ~ husoman','status = messaged AND assigned = me'];
 $('jqx').innerHTML=JX.map(x=>`<button type="button">${esc(x)}</button>`).join('');
 $('jqf').innerHTML='<b>Fields:</b> '+Object.entries(JF).map(([k,f])=>`<code>${k}</code> (${esc(f.d)})`).join(', ')+'.';
 const setQuery=t=>{$('jql').value=t;page=0;apply()};
@@ -922,7 +924,7 @@ $('jqs').addEventListener('mousedown',e=>{e.preventDefault();const l=e.target.cl
 
 // presets
 $('presets').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const p=b.dataset.p;
-  ['q','jql','fp','fpx','fm','fkl','fmp'].forEach(i=>$(i).value='');$('fa').value='';$('fs').checked=false;$('fn').checked=false;$('fst').value='';$('fas').value='';$('ffi').checked=false;$('fmv').checked=false;$('sfl').value='';$('sfd').disabled=true;
+  ['q','jql','fp','fpx','fm','fkl','fmp'].forEach(i=>$(i).value='');$('fa').value='';$('fs').checked=false;$('fn').checked=false;$('fst').value='';$('fas').value='';$('ffi').checked=false;$('fmv').value='';$('sfl').value='';$('sfd').disabled=true;
   if(p==='enemy'){sortK='em';sortD=-1}
   if(p==='score'){sortK='sc';sortD=-1;$('fa').value='7'}
   if(p==='fighters'){sortK='mp';sortD=-1;$('fa').value='7';$('fm').value='5'}
@@ -939,7 +941,7 @@ const DAYT=[['Power','dp'],['Merits','dm'],['Units killed','dk'],['Units dead','
 const ov=$('ov'),pn=$('pn');
 function open(p){const v=k=>{if(k.endsWith('%')){const x=p[k.slice(0,-1)];return x==null?'–':x.toFixed(1)+'%'}if(k==='kdr')return p.kd==null?'–':p.kd.toFixed(1);if(k==='yj')return`${p.yj??'–'} / ${p.yw??'–'}`;const x=p[k];if(x==null)return'–';if(['cl','tier','kj','kw','lart','alh','streak','arena','sbr','cs'].includes(k))return String(x);return (k[0]==='d'&&k.length===2&&x>0?'+':'')+fmt(x)};
   const sk=key(p);
-  pn.innerHTML=`<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><h3>${esc(p.n)}</h3><div class="meta">ID ${esc(p.id)} · Kingdom #${esc(p.k)} · ${esc(p.a||'No alliance')} · ${esc(FAC[p.f]||'')}${p.mv?`<br>Recently migrated from #${esc(p.mfrom)}, first seen here ${esc(p.mday)}`:''}<br>Last login ${p.ago>=999?'unknown':p.ago<1?'today':Math.floor(p.ago)<2?'1 day ago':Math.floor(p.ago)+' days ago'} · K/D ${p.kd==null?'–':p.kd.toFixed(1)} · Merit/Power (KvK) ${p.mp.toFixed(1)}% · Power ratio ${p.pr==null?'–':p.pr.toFixed(1)+'%'}</div></div><span class="sc" style="background:${scCol(p.sc)};font-size:22px;padding:6px 10px">${p.sc}</span></div>
+  pn.innerHTML=`<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><h3>${esc(p.n)}</h3><div class="meta">ID ${esc(p.id)} · Kingdom #${esc(p.k)} · ${esc(p.a||'No alliance')} · ${esc(FAC[p.f]||'')}${p.mv?`<br>Recently migrated from #${esc(p.mfrom)}, first seen here ${esc(p.mday)}, can move again in about ${p.mleft} days`:''}<br>Last login ${p.ago>=999?'unknown':p.ago<1?'today':Math.floor(p.ago)<2?'1 day ago':Math.floor(p.ago)+' days ago'} · K/D ${p.kd==null?'–':p.kd.toFixed(1)} · Merit/Power (KvK) ${p.mp.toFixed(1)}% · Power ratio ${p.pr==null?'–':p.pr.toFixed(1)+'%'}</div></div><span class="sc" style="background:${scCol(p.sc)};font-size:22px;padding:6px 10px">${p.sc}</span></div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px"><button class="btn ${SL.has(sk)?'on':''}" id="dsl">${SL.has(sk)?'Shortlisted':'Add to shortlist'}</button><button class="btn" id="dcid">Copy ID</button><button class="btn ${IG.has(sk)?'on':''}" id="dig">${IG.has(sk)?'Ignored':'Ignore'}</button><a class="btn" style="display:inline-flex;align-items:center;text-decoration:none" href="https://dragonstats.com/dashboard/${esc(D.kd[p.k].cid)}#players" target="_blank" rel="noopener">Kingdom on DragonStats</a><button class="btn" id="dcl">Close</button></div>
   <h4>Status</h4>${stSel(sk,ST[sk]||'','dst')} ${api.v2?`<span style="color:var(--mut);font-size:13px;margin:0 6px 0 10px">Assigned to</span>${asSel(sk,AS[sk]||'','das')}`:''}${api.meta(sk)&&api.meta(sk).by?`<div class="nsv">Last changed by: ${esc(api.meta(sk).by)} · ${esc(new Date(api.meta(sk).at).toLocaleString())}</div>`:''}<h4>Your notes</h4><textarea id="dnt" placeholder="e.g. contacted in game, wants to move after KvK, asks for R4">${esc(NT[sk]||'')}</textarea><div class="nsv" id="dns"></div>
   <h4>History</h4><div class="hist" id="dhist"><span class="nsv">Loading…</span></div>
